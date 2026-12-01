@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102b2a">
+<meta name="description" content="Shane McBride Jr.’s engineering portfolio. Explore builds in computer vision, robotics, and embedded systems.">
+<title>McBride Labs | Shane McBride Jr.</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f4f2e8; color: #102b2a; font: 1rem/1.6 "DM Sans", Arial, sans-serif }
+main, header, footer { width: min(1100px, 88%); margin: auto }
+header, footer { display: flex; align-items: center; justify-content: space-between; padding: 22px 0 }
+header { border-bottom: 1px solid #a9b5a8 }
+a { color: inherit; text-underline-offset: 5px }
+a:focus-visible, summary:focus-visible { outline: 3px solid #b65a27; outline-offset: 5px }
+.brand { font-weight: 800; letter-spacing: -.05em; text-decoration: none; font-size: 1.3rem }
+nav { display: flex; gap: 1.5rem }
+.hero { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 6%; padding: clamp(40px,7vw,96px) 0 }
+h1, h2, h3, p { margin: 0 }
+h1 { font-size: clamp(4rem,8vw,7rem); line-height: .93; letter-spacing: -.08em; margin: .2em 0 .25em }
+h2 { font-size: clamp(2rem,4vw,3rem); letter-spacing: -.06em; line-height: 1.15 }
+h3 { font-size: 1.65rem; letter-spacing: -.045em }
+.label, figcaption, footer { font: .8rem/1.5 "IBM Plex Mono", monospace }
+.label { text-transform: uppercase; letter-spacing: .12em }
+.intro { max-width: 36ch; font-size: 1.19rem }
+figure { margin: 0; color: #def0b7; background: #143e3a; padding: 24px; border-radius: 4px }
+canvas { display: block; width: 100%; height: auto }
+figcaption { border-top: 1px solid #729184; padding-top: 12px }
+.projects { border-top: 1px solid #a9b5a8; padding: 32px 0 48px }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 26px }
+article { padding-top: 18px; border-top: 3px solid #365f50 }
+article p { max-width: 50ch; margin: 10px 0 }
+summary { cursor: pointer; width: fit-content; font-weight: 650 }
+footer { border-top: 1px solid #a9b5a8 }
+@media(max-width: 690px) { .hero,.grid { grid-template-columns: 1fr; gap: 30px } nav { gap: .8rem } figure { max-width: 440px } }
+</style>
+</head>
+<body>
+<header><a class="brand" href="./">McBride Labs</a><nav aria-label="Main navigation"><a href="#projects">Projects</a><a href="https://github.com/ShaneJr1123">GitHub ↗</a></nav></header>
+<main>
+<section class="hero" aria-labelledby="name"><div><p class="label">Electrical &amp; computer engineering</p><h1 id="name">Shane<br>McBride Jr.</h1><p class="intro">I study engineering at Loyola University Maryland and build robots, camera systems, and the software that runs them.</p></div>
+<figure><canvas width="640" height="360" aria-label="Concept sketch of a quadruped chassis and four jointed legs" role="img">Four jointed legs extend from a rectangular robot chassis.</canvas><figcaption>Desk quadruped / leg layout concept</figcaption></figure></section>
+<section class="projects" id="projects"><h2>Selected builds</h2><div class="grid">
+<article><span class="label">Computer vision</span><h3>Vigil</h3><p>A camera interface that runs person detection on a live feed. I tested it at distances from 11 to 53 feet.</p><details><summary>Inside the build</summary><p>The Python interface uses OpenCV for video and YOLO for detection. A capture control saves a snapshot and sends it to Discord.</p></details></article>
+<article><span class="label">Robotics · In development</span><h3>Desk quadruped</h3><p>A four-legged robot designed in SolidWorks. I’m working on the two-joint leg before building out the full walking mechanism.</p><details><summary>Inside the build</summary><p>An Arduino Nano commands the servos through a PCA9685 driver. A joystick interface lets me adjust the joints and check their range of motion.</p></details></article>
+</div></section></main>
+<footer><span>Shane McBride Jr.</span><a href="https://github.com/ShaneJr1123">GitHub profile ↗</a></footer>
+<script>
+const ctx = document.querySelector('canvas').getContext('2d');
+function path(points, color, width, fill) {
+  ctx.beginPath();
+  points.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  if (fill) { ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke();
+}
+for (let x=0; x<640; x+=24) {
+  for (let y=0; y<360; y+=24) { ctx.fillStyle='#497165'; ctx.fillRect(x,y,2,2); }
+}
+const lime='#caec9c';
+function leg(points) {
+  path(points,lime,7);
+  for (const [x,y] of points.slice(0,2)) {
+    ctx.beginPath(); ctx.arc(x,y,9,0,2*Math.PI);
+    ctx.fillStyle='#143e3a'; ctx.fill(); ctx.strokeStyle=lime; ctx.lineWidth=3; ctx.stroke();
+  }
+}
+leg([[286,112],[225,59],[157,129]]);
+leg([[420,143],[506,105],[568,192]]);
+path([[181,159],[310,92],[459,139],[326,220]],lime,3,'#28564c');
+path([[181,159],[326,220],[326,244],[181,182]],lime,3,'#21483e');
+path([[326,220],[459,139],[459,164],[326,244]],lime,3,'#1a4039');
+path([[244,158],[311,122],[389,147],[320,185],[244,158]],'#80ad8a',2);
+leg([[207,178],[125,154],[69,260]]);
+leg([[355,209],[448,207],[509,304]]);
+</script></body></html>
