@@ -2,14 +2,1712 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#123e39"><title>Martian Habitat Constructor · Junior Design</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:17px/1.58 "Instrument Sans",Arial,sans-serif;color:#19352e;background:#f4f2e9}header,main,footer{width:min(1040px,90%);margin:auto}header{display:flex;justify-content:space-between;gap:1rem;padding:1.2rem 0;border-bottom:1px solid #a6b5a8;font-size:.88rem}a{color:inherit;text-underline-offset:.22em}h1,h2,p,figure{margin:0}h1{font:600 clamp(3rem,6.5vw,6rem)/.98 Georgia,serif;letter-spacing:-.055em;max-width:12ch}h2{font:500 2rem/1.1 Georgia,serif}main{padding:3rem 0}.intro{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:2rem}.intro p{margin:1.25rem 0}.kicker,dt,figcaption{font-size:.83rem}.kicker{font-weight:bold;letter-spacing:.09em;text-transform:uppercase;margin-bottom:1rem}figure{background:white;border:1px solid #bec8bc;padding:1rem}img,video{display:block;width:100%;height:auto}figcaption{padding:.7rem .4rem 0;color:#486154}.button{display:inline-block;background:#123e39;color:#fff;padding:.7rem 1.1rem;border-radius:4px;text-decoration:none;font-weight:bold}section{margin-top:2.8rem;padding-top:1.6rem;border-top:1px solid #a6b5a8}dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4rem}dt{font-weight:bold}dd{margin:.4rem 0}footer{padding:1.5rem 0 3rem;border-top:1px solid #a6b5a8;font-size:.9rem}.media{margin:1.25rem 0}a:focus-visible{outline:3px solid #ba5528;outline-offset:4px}@media(max-width:760px){.intro,dl{grid-template-columns:1fr}main{padding:2rem 0}section{margin-top:2rem}}
-</style></head><body>
+details{margin:.8rem 0;border-bottom:1px solid #bec8bc;padding-bottom:.7rem}summary{cursor:pointer;font-weight:bold}pre{overflow:auto;max-height:55vh;background:#162823;color:#f2f4e9;padding:1rem;font:14px/1.55 monospace}video{background:#172225}</style></head><body>
 <header><a href="/">McBride Labs</a><span>Loyola University Maryland</span></header><main>
 <div class="intro"><div><div class="kicker">EG 397 · Team Y.A.N.K.O.</div><h1>Martian Habitat Constructor</h1><p>A rover-mounted arm designed to aim a nozzle and apply expanding foam while the operator stays clear of the work area.</p><a class="button" href="EG397_Team3_Design_Report.pdf">Read the design report (PDF)</a><p><small>Working draft · Fall 2026</small></p></div>
 <figure><img src="arm.webp" width="1270" height="582" alt="CAD model of the arm extended from its rotating base, with the foam canister and nozzle mounted at the wrist."><figcaption>Team CAD model showing the rotating base and wrist-mounted dispenser.</figcaption></figure></div>
-<section><h2>From mobile printer to foam sprayer</h2><p>The original concept required the rover, arm, and material feed to follow a continuous printing path together. The team chose a foam sprayer so it could evaluate two questions separately. Can the loaded arm place the nozzle on target? Does material flow stop when the operator releases the dispenser?</p></section>
+<section id="test-montage"><h2>Simulation tests</h2><video class="media" controls playsinline preload="metadata" poster="repair-preview.webp" aria-label="Square-path baseline, raised seam tracking, and hatch repair"><source src="Martian-Habitat-Test-Montage.mp4" type="video/mp4"></video><p>The final hatch pass recorded a peak cross-track error of <strong>4.34 mm</strong> using simulated nozzle GPS. The cream bead shows visualized deposition.</p></section><section><h2>From mobile printer to foam sprayer</h2><p>The original concept required the rover, arm, and material feed to follow a continuous printing path together. The team chose a foam sprayer so it could evaluate two questions separately. Can the loaded arm place the nozzle on target? Does material flow stop when the operator releases the dispenser?</p></section>
 <section><h2>Design specifications</h2><dl><div><dt>Arm actuation</dt><dd>Five DS3218MG servos specified in the design.</dd></div><div><dt>Control hardware</dt><dd>Arduino microcontroller and Raspberry Pi processing system.</dd></div><div><dt>Electrical estimate</dt><dd>12.5 A estimated maximum current. Loaded measurements are pending.</dd></div></dl></section>
 <section id="resources" hidden><h2>Demonstration and test data</h2><div id="items"></div></section>
-</main><footer><strong>Team Y.A.N.K.O.</strong><br>Matthew Bernardino, Carlos Cardoza, Adrien Lee, Camila Marchi, and Shane McBride</footer>
+<section id="controller-code"><h2>Appendix B · Webots controller source</h2><p>Open a C++ listing to inspect the controller used for each stage.</p><details><summary>Square-path baseline · SquarePath.cpp</summary><a href="appendix/SquarePath.cpp" download>Download SquarePath.cpp</a><pre tabindex="0"><code>// Robot_Arm_JRDSGN: continuous 3D LERP path at commanded Cartesian speed (Webots R2025a)
+// Uses the exact saved hinge/endpoint transforms in that world file.
+// IMPORTANT: If you change translations, rotations, anchors, or capsule size,
+// these calibration values must be regenerated.
+// Interpolates four non-coplanar XYZ points with straight 3D segments.
+// The GPS must be placed at the physical nozzle tip, not at the wrist center.
+// This is geometric inverse kinematics; it is NOT a collision-aware path planner.
+// Use this whole file as the ONLY .cpp controller translation unit (one main()).
+
+#include &lt;webots/Robot.hpp&gt;
+#include &lt;webots/Motor.hpp&gt;
+#include &lt;webots/GPS.hpp&gt;
+#include &lt;webots/PositionSensor.hpp&gt;
+
+#include &lt;algorithm&gt;
+#include &lt;array&gt;
+#include &lt;cmath&gt;
+#include &lt;iomanip&gt;
+#include &lt;iostream&gt;
+#include &lt;limits&gt;
+#include &lt;vector&gt;
+
+using namespace webots;
+
+constexpr double PI = 3.14159265358979323846;
+constexpr double DEG = 180.0 / PI;
+
+struct Vec3 {
+  double x, y, z;
+};
+
+Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3 operator*(Vec3 a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+double norm(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+
+struct Mat3 { double m[3][3]; };
+
+Mat3 identity() { return {{{1,0,0}, {0,1,0}, {0,0,1}}}; }
+
+Mat3 rotateY(double a) {
+  double c = std::cos(a), s = std::sin(a);
+  return {{{c,0,s}, {0,1,0}, {-s,0,c}}};
+}
+Mat3 rotateZ(double a) {
+  double c = std::cos(a), s = std::sin(a);
+  return {{{c,-s,0}, {s,c,0}, {0,0,1}}};
+}
+Mat3 operator*(const Mat3&amp; a, const Mat3&amp; b) {
+  Mat3 out = {};
+  for (int i = 0; i &lt; 3; ++i)
+    for (int j = 0; j &lt; 3; ++j)
+      for (int k = 0; k &lt; 3; ++k)
+        out.m[i][j] += a.m[i][k] * b.m[k][j];
+  return out;
+}
+Vec3 operator*(const Mat3&amp; a, Vec3 v) {
+  return {
+    a.m[0][0]*v.x + a.m[0][1]*v.y + a.m[0][2]*v.z,
+    a.m[1][0]*v.x + a.m[1][1]*v.y + a.m[1][2]*v.z,
+    a.m[2][0]*v.x + a.m[2][1]*v.y + a.m[2][2]*v.z
+  };
+}
+
+struct Pose { Vec3 p; Mat3 R; };
+using Angles = std::array&lt;double, 4&gt;; // yaw, shoulder, elbow, wrist
+
+// Calibration extracted directly from the uploaded v1(2).wbt.
+const Angles SAVED_ANGLES = {{
+  0.47241754261270014, -0.21243692892539817,
+  0.13347644291382915, 0.07896048601156902
+}};
+const Vec3 ANCHOR[4] = {
+  {0.0, 0.0, 0.10},
+  {0.0, 0.0, 0.05},
+  {0.0, 0.0, 0.15},
+  {0.0, 0.0, 0.15}
+};
+const Vec3 REST_TRANSLATION[4] = {
+  {0.0, 0.0, 0.0},
+  {-0.0420849120531163, 0.0, 0.1873753981258794},
+  {-0.13005249713086958, 0.0, 0.15074608245198642},
+  {0.0023663538498274826, 0.0, 0.17990652720489972}
+};
+
+Mat3 restRotation(int joint) {
+  switch (joint) {
+    case 0: return rotateZ(0.23809203402156873);
+    case 1: return rotateY(-0.2145613491801033);
+    case 2: return rotateY(-1.4373188642657573);
+    default: return rotateY(0.07896048601156626);
+  }
+}
+
+// Returns the world XYZ of the LOWER end of the capsule (along capsule +Z).
+// Capsule is 0.1m high with 0.025m hemispherical caps, hence 0.075m
+// from the capsule center to the outermost tip.
+Vec3 nozzleTipXYZ(const Angles&amp; q) {
+  Pose parent = {{0.0, 0.0, 0.025}, identity()};
+
+  for (int i = 0; i &lt; 4; ++i) {
+    double delta = q[i] - SAVED_ANGLES[i];
+    Mat3 turn = (i == 0) ? rotateZ(delta) : rotateY(delta);
+    // Rotate this endpoint around its parent&#x27;s hinge anchor.
+    Vec3 offset = ANCHOR[i] + turn * (REST_TRANSLATION[i] - ANCHOR[i]);
+    Pose child = {parent.p + parent.R * offset,
+                  parent.R * turn * restRotation(i)};
+    parent = child;
+  }
+
+  // Wrist has a child Solid at (-0.06,0,0), rotated -90deg about Y.
+  Vec3 capsuleCenter = parent.p + parent.R * Vec3{-0.06, 0.0, 0.0};
+  Vec3 tipDirection = parent.R * (rotateY(-1.5707953071795862) * Vec3{0.0, 0.0, 1.0});
+  return capsuleCenter + tipDirection * 0.075;
+}
+
+Angles compensated(double yaw, double shoulder, double elbow) {
+  // With this uploaded model, a sum of zero keeps the capsule pointing down.
+  return {{yaw, shoulder, elbow, -shoulder - elbow}};
+}
+
+// Solve a 3x3 linear system with pivoting (returns false if singular).
+bool solve3(double A[3][3], double b[3], double x[3]) {
+  for (int c = 0; c &lt; 3; ++c) {
+    int best = c;
+    for (int r = c + 1; r &lt; 3; ++r)
+      if (std::fabs(A[r][c]) &gt; std::fabs(A[best][c])) best = r;
+    if (std::fabs(A[best][c]) &lt; 1e-12) return false;
+    for (int j = c; j &lt; 3; ++j) std::swap(A[c][j], A[best][j]);
+    std::swap(b[c], b[best]);
+    for (int r = c + 1; r &lt; 3; ++r) {
+      double scale = A[r][c] / A[c][c];
+      for (int j = c; j &lt; 3; ++j) A[r][j] -= scale * A[c][j];
+      b[r] -= scale * b[c];
+    }
+  }
+  for (int r = 2; r &gt;= 0; --r) {
+    double v = b[r];
+    for (int j = r + 1; j &lt; 3; ++j) v -= A[r][j] * x[j];
+    x[r] = v / A[r][r];
+  }
+  return true;
+}
+
+bool inverseKinematics(Vec3 target, Angles start, Angles&amp; result) {
+  double x[3] = {start[0], start[1], start[2]};
+  const double h = 1e-5;
+  const double damping = 0.01; // meters, regularizes near-singular targets
+
+  for (int iteration = 0; iteration &lt; 250; ++iteration) {
+    Angles q = compensated(x[0], x[1], x[2]);
+    Vec3 point = nozzleTipXYZ(q);
+    Vec3 error = target - point;
+    if (norm(error) &lt; 0.0001) { // 0.1 mm modeled positional tolerance
+      result = q;
+      return true;
+    }
+
+    double J[3][3] = {};
+    for (int j = 0; j &lt; 3; ++j) {
+      double xp[3] = {x[0], x[1], x[2]};
+      xp[j] += h;
+      Vec3 next = nozzleTipXYZ(compensated(xp[0], xp[1], xp[2]));
+      Vec3 slope = (next - point) * (1.0 / h);
+      J[0][j] = slope.x;
+      J[1][j] = slope.y;
+      J[2][j] = slope.z;
+    }
+
+    double e[3] = {error.x, error.y, error.z};
+    double A[3][3] = {}, b[3] = {}, dx[3] = {};
+    for (int i = 0; i &lt; 3; ++i) {
+      for (int k = 0; k &lt; 3; ++k) {
+        b[i] += J[k][i] * e[k];
+        for (int j = 0; j &lt; 3; ++j)
+          A[i][j] += J[k][i] * J[k][j];
+      }
+      A[i][i] += damping * damping;
+    }
+    if (!solve3(A, b, dx)) return false;
+
+    for (int j = 0; j &lt; 3; ++j)
+      x[j] += std::max(-0.12, std::min(0.12, dx[j]));
+
+    // Conservative software limits for this visualization, not physical limits.
+    x[0] = std::max(-3.0, std::min(3.0, x[0]));
+    x[1] = std::max(-2.0, std::min(2.0, x[1]));
+    x[2] = std::max(-2.0, std::min(2.0, x[2]));
+    if (std::fabs(x[1] + x[2]) &gt; 2.5) return false;
+  }
+  return false;
+}
+
+// Distance from point p to the finite segment [a, b], meters.
+double distanceToSegment(Vec3 p, Vec3 a, Vec3 b) {
+  Vec3 d = b - a;
+  double length2 = d.x*d.x + d.y*d.y + d.z*d.z;
+  if (length2 &lt;= 1e-15) return norm(p - a);
+  Vec3 ap = p - a;
+  double u = (ap.x*d.x + ap.y*d.y + ap.z*d.z) / length2;
+  u = std::max(0.0, std::min(1.0, u));
+  return norm(p - (a + d*u));
+}
+
+bool finiteVec(Vec3 v) {
+  return std::isfinite(v.x) &amp;&amp; std::isfinite(v.y) &amp;&amp; std::isfinite(v.z);
+}
+
+int main() {
+  Robot robot;
+  const int timeStep = static_cast&lt;int&gt;(robot.getBasicTimeStep());
+  if (timeStep &lt;= 0) {
+    std::cerr &lt;&lt; &quot;ERROR: Invalid simulation timestep.\n&quot;;
+    return 1;
+  }
+
+  // === PARAMETERS YOU CAN EDIT ===
+  constexpr double DESIRED_SPEED_MPS = 0.050;    // 20 mm/s nominal Cartesian speed
+  constexpr double MOTOR_SPEED_LIMIT = 1.20;     // rad/s, per motor
+  constexpr double MAX_PATH_SPACING = 0.001;     // 1 mm maximum sample spacing
+  constexpr double ARRIVAL_TOLERANCE = 0.002;    // GPS must be within 2 mm at corners
+  constexpr double TRACKING_PAUSE_ERROR = 0.005; // hold path clock if GPS lags &gt;5 mm
+  constexpr double CORNER_SETTLE_TIME = 0.25;    // seconds stopped at each corner
+
+  // World XYZ meters; this is a 3D zigzag loop, not a flat square.
+  // The straight lines between these points rise and fall in Z.
+  const std::array&lt;Vec3, 4&gt; TARGETS = {{
+    {-0.36, -0.04, 0.22},  // Point 1: low
+    {-0.26, -0.04, 0.22},  // Point 2: high
+    {-0.26, -0.14, 0.22},  // Point 3: low
+    {-0.36, -0.14, 0.22}  // Point 4: high
+  }};
+
+  // === WEBOTS DEVICES ===
+  const char* motorNames[4] = {&quot;yaw&quot;, &quot;joint1&quot;, &quot;joint2&quot;, &quot;joint3&quot;};
+  const char* sensorNames[4] = {
+    &quot;yaw_sensor&quot;, &quot;joint1_sensor&quot;, &quot;joint2_sensor&quot;, &quot;joint3_sensor&quot;
+  };
+  Motor* motors[4] = {};
+  PositionSensor* sensors[4] = {};
+  for (int i = 0; i &lt; 4; ++i) {
+    motors[i] = robot.getMotor(motorNames[i]);
+    sensors[i] = robot.getPositionSensor(sensorNames[i]);
+    if (!motors[i] || !sensors[i]) {
+      std::cerr &lt;&lt; &quot;ERROR: Missing device: &quot; &lt;&lt; motorNames[i]
+                &lt;&lt; &quot; or &quot; &lt;&lt; sensorNames[i] &lt;&lt; &quot;\n&quot;;
+      return 1;
+    }
+    motors[i]-&gt;setVelocity(MOTOR_SPEED_LIMIT);
+    sensors[i]-&gt;enable(timeStep);
+  }
+  GPS* gps = robot.getGPS(&quot;nozzle_gps&quot;);
+  if (!gps) {
+    std::cerr &lt;&lt; &quot;ERROR: GPS named &#x27;nozzle_gps&#x27; is missing.\n&quot;;
+    return 1;
+  }
+  gps-&gt;enable(timeStep);
+  if (robot.step(timeStep) == -1) return 0;
+
+  auto readAngles = [&amp;]() -&gt; Angles {
+    Angles q;
+    for (int i = 0; i &lt; 4; ++i) q[i] = sensors[i]-&gt;getValue();
+    return q;
+  };
+  auto readGPS = [&amp;]() -&gt; Vec3 {
+    const double* p = gps-&gt;getValues();
+    return {p[0], p[1], p[2]};
+  };
+  auto sendAngles = [&amp;](const Angles&amp; targetQ, const Angles&amp; measuredQ) {
+    motors[0]-&gt;setPosition(targetQ[0]);
+    motors[1]-&gt;setPosition(targetQ[1]);
+    motors[2]-&gt;setPosition(targetQ[2]);
+    // Use ACTUAL shoulder/elbow positions for nozzle pitch compensation.
+    motors[3]-&gt;setPosition(-measuredQ[1] - measuredQ[2]);
+  };
+
+  Angles initial = readAngles();
+  Vec3 initialGPS = readGPS();
+  const double initialGPSDifference = norm(initialGPS - nozzleTipXYZ(initial));
+  if (!finiteVec(initialGPS) || !std::isfinite(initialGPSDifference) ||
+      initialGPSDifference &gt; 0.020) {
+    std::cerr &lt;&lt; &quot;ERROR: nozzle_gps differs from model by &gt;20 mm at startup.\n&quot;
+              &lt;&lt; &quot;Check GPS translation and any changes to link geometry.\n&quot;;
+    return 1;
+  }
+
+  // Precompute IK solutions at &lt;=1 mm intervals across every 3D edge.
+  // Unlike the original flat-square code, edges may have ANY length.
+  // Sequential IK seeds keep us on the same joint configuration branch.
+  struct EdgePath {
+    double length = 0.0;
+    std::vector&lt;Angles&gt; poses;
+  };
+  std::array&lt;EdgePath, 4&gt; edges;
+  Angles seed = initial;
+  double maximumJointSlope = 0.0; // rad of joint change per meter
+  int totalSamples = 0;
+  for (int e = 0; e &lt; 4; ++e) {
+    const Vec3 a = TARGETS[e];
+    const Vec3 b = TARGETS[(e + 1) % 4];
+    EdgePath&amp; ep = edges[e];
+    ep.length = norm(b - a);
+    if (ep.length &lt; 1e-6) {
+      std::cerr &lt;&lt; &quot;ERROR: Points &quot; &lt;&lt; e+1 &lt;&lt; &quot; and &quot; &lt;&lt; (e+1)%4+1
+                &lt;&lt; &quot; are identical.\n&quot;;
+      return 1;
+    }
+    const int intervals = static_cast&lt;int&gt;(std::ceil(ep.length / MAX_PATH_SPACING));
+    const double segmentSpacing = ep.length / intervals;
+    ep.poses.reserve(intervals + 1);
+
+    for (int j = 0; j &lt;= intervals; ++j) {
+      const double u = static_cast&lt;double&gt;(j) / intervals;
+      const Vec3 target = a + (b - a) * u; // LERP in Cartesian XYZ
+      Angles solution;
+      if (!inverseKinematics(target, seed, solution)) {
+        std::cerr &lt;&lt; &quot;ERROR: IK cannot reach segment &quot; &lt;&lt; (e + 1)
+                  &lt;&lt; &quot; at &quot; &lt;&lt; (100.0*u) &lt;&lt; &quot;%: XYZ (&quot;
+                  &lt;&lt; target.x &lt;&lt; &quot;, &quot; &lt;&lt; target.y &lt;&lt; &quot;, &quot; &lt;&lt; target.z
+                  &lt;&lt; &quot;). No movement started.\n&quot;;
+        return 1;
+      }
+      if (!ep.poses.empty()) {
+        for (int k = 0; k &lt; 4; ++k) {
+          const double step = std::fabs(solution[k] - ep.poses.back()[k]);
+          if (step &gt; 0.08) {
+            std::cerr &lt;&lt; &quot;ERROR: IK joint discontinuity on segment &quot; &lt;&lt; e+1
+                      &lt;&lt; &quot;; refusing to command a sudden jump.\n&quot;;
+            return 1;
+          }
+          maximumJointSlope = std::max(maximumJointSlope, step / segmentSpacing);
+        }
+      } else if (e &gt; 0) {
+        for (int k = 0; k &lt; 4; ++k) {
+          if (std::fabs(solution[k] - edges[e-1].poses.back()[k]) &gt; 0.03) {
+            std::cerr &lt;&lt; &quot;ERROR: IK joint discontinuity at corner &quot; &lt;&lt; e+1 &lt;&lt; &quot;\n&quot;;
+            return 1;
+          }
+        }
+      }
+      ep.poses.push_back(solution);
+      seed = solution;
+    }
+    totalSamples += static_cast&lt;int&gt;(ep.poses.size());
+  }
+  // Complete a loop without snapping to a different IK solution.
+  for (int k = 0; k &lt; 4; ++k) {
+    if (std::fabs(edges[3].poses.back()[k] - edges[0].poses.front()[k]) &gt; 0.03) {
+      std::cerr &lt;&lt; &quot;ERROR: IK path does not close smoothly at point 1.\n&quot;;
+      return 1;
+    }
+  }
+
+  // Respect joint velocity constraints, including the wrist&#x27;s ideal movement.
+  double pathSpeed = DESIRED_SPEED_MPS;
+  if (maximumJointSlope &gt; 0.0)
+    pathSpeed = std::min(pathSpeed, 0.75*MOTOR_SPEED_LIMIT/maximumJointSlope);
+  if (!std::isfinite(pathSpeed) || pathSpeed &lt;= 0.0) {
+    std::cerr &lt;&lt; &quot;ERROR: Invalid calculated path speed.\n&quot;;
+    return 1;
+  }
+
+  // Interpolate between adjacent precomputed IK poses, indexed by distance.
+  auto anglesAlong = [&amp;](int edge, double along) -&gt; Angles {
+    const EdgePath&amp; ep = edges[edge];
+    const double s = std::max(0.0, std::min(ep.length, along));
+    const int intervals = static_cast&lt;int&gt;(ep.poses.size()) - 1;
+    const double u = s / ep.length * intervals;
+    const int i = std::min(intervals-1, static_cast&lt;int&gt;(std::floor(u)));
+    const double frac = std::max(0.0, std::min(1.0, u - i));
+    Angles q;
+    for (int k = 0; k &lt; 4; ++k)
+      q[k] = ep.poses[i][k]*(1.0-frac) + ep.poses[i+1][k]*frac;
+    return q;
+  };
+
+  std::cout &lt;&lt; std::fixed &lt;&lt; std::setprecision(3);
+  std::cout &lt;&lt; &quot;\n3D CARTESIAN LERP LOOP: 4 XYZ points; non-planar path\n&quot;
+            &lt;&lt; &quot;Straight-line commanded speed: &quot; &lt;&lt; 1000.0*pathSpeed &lt;&lt; &quot; mm/s&quot;;
+  if (pathSpeed &lt; DESIRED_SPEED_MPS - 1e-9)
+    std::cout &lt;&lt; &quot; (reduced from 20 mm/s to respect motor speed limits)&quot;;
+  std::cout &lt;&lt; &quot;\nPrecomputed &quot; &lt;&lt; totalSamples &lt;&lt; &quot; IK poses at &lt;=1 mm spacing.\n&quot;
+            &lt;&lt; &quot;GPS tracking, wrist pitch compensation ON.\n&quot;
+            &lt;&lt; &quot;Moving to point 1 before tracing the loop.\n&quot;;
+  for (int e = 0; e &lt; 4; ++e)
+    std::cout &lt;&lt; &quot;Segment &quot; &lt;&lt; e+1 &lt;&lt; &quot; -&gt; &quot; &lt;&lt; (e+1)%4+1
+              &lt;&lt; &quot; length: &quot; &lt;&lt; 1000.0*edges[e].length &lt;&lt; &quot; mm\n&quot;;
+
+  enum class Mode { HOME, TRACE };
+  Mode mode = Mode::HOME;
+  int edge = 0;
+  int lap = 0;
+  double progress = 0.0;
+  double inToleranceSince = -1.0;
+  double lagSince = -1.0;
+  double maxCrossTrack = 0.0;
+  double lastTime = robot.getTime();
+  double lastLog = lastTime;
+  double traveledSinceLog = 0.0;
+  Vec3 lastGPS = initialGPS;
+  Vec3 commanded = TARGETS[0];
+  bool warnedLag = false;
+
+  while (robot.step(timeStep) != -1) {
+    const double t = robot.getTime();
+    const double dt = std::max(0.0, std::min(0.1, t - lastTime));
+    lastTime = t;
+    const Angles measured = readAngles();
+    const Vec3 gpsXYZ = readGPS();
+    if (!finiteVec(gpsXYZ)) {
+      std::cerr &lt;&lt; &quot;ERROR: Invalid GPS XYZ. Stopping.\n&quot;;
+      return 1;
+    }
+    traveledSinceLog += norm(gpsXYZ - lastGPS);
+    lastGPS = gpsXYZ;
+    const double gpsFkError = norm(gpsXYZ - nozzleTipXYZ(measured));
+    if (!std::isfinite(gpsFkError) || gpsFkError &gt; 0.020) {
+      std::cerr &lt;&lt; &quot;ERROR: GPS and FK diverged by &gt;20 mm. Stopping.\n&quot;;
+      return 1;
+    }
+
+    if (mode == Mode::HOME) {
+      commanded = TARGETS[0];
+      sendAngles(edges[0].poses.front(), measured);
+      if (norm(gpsXYZ - commanded) &lt;= ARRIVAL_TOLERANCE) {
+        if (inToleranceSince &lt; 0.0) inToleranceSince = t;
+        if (t - inToleranceSince &gt;= CORNER_SETTLE_TIME) {
+          mode = Mode::TRACE;
+          edge = 0;
+          progress = 0.0;
+          inToleranceSince = -1.0;
+          std::cout &lt;&lt; &quot;At point 1; tracing segment 1 -&gt; 2.\n&quot;;
+        }
+      } else {
+        inToleranceSince = -1.0;
+      }
+    } else {
+      // Advance the target distance using real simulation dt and commanded m/s.
+      // If GPS is significantly behind the previous target, pause the clock.
+      const bool behind = norm(gpsXYZ - commanded) &gt; TRACKING_PAUSE_ERROR;
+      if (!behind)
+        progress = std::min(edges[edge].length, progress + pathSpeed*dt);
+      else if (lagSince &lt; 0.0)
+        lagSince = t;
+      if (!behind) {
+        lagSince = -1.0;
+        warnedLag = false;
+      } else if (!warnedLag &amp;&amp; lagSince &gt;= 0.0 &amp;&amp; t - lagSince &gt; 3.0) {
+        std::cerr &lt;&lt; &quot;WARNING: GPS is &gt;5 mm behind commanded position for 3 s; &quot;
+                  &lt;&lt; &quot;holding path progress until robot catches up.\n&quot;;
+        warnedLag = true;
+      }
+
+      const double alpha = progress / edges[edge].length;
+      commanded = TARGETS[edge] +
+                  (TARGETS[(edge+1)%4] - TARGETS[edge])*alpha;
+      sendAngles(anglesAlong(edge, progress), measured);
+      maxCrossTrack = std::max(maxCrossTrack,
+          distanceToSegment(gpsXYZ, TARGETS[edge], TARGETS[(edge+1)%4]));
+
+      const Vec3 destination = TARGETS[(edge+1)%4];
+      if (progress &gt;= edges[edge].length - 1e-12 &amp;&amp;
+          norm(gpsXYZ - destination) &lt;= ARRIVAL_TOLERANCE) {
+        if (inToleranceSince &lt; 0.0) inToleranceSince = t;
+        if (t - inToleranceSince &gt;= CORNER_SETTLE_TIME) {
+          std::cout &lt;&lt; &quot;Completed segment &quot; &lt;&lt; edge+1 &lt;&lt; &quot; -&gt; &quot;
+                    &lt;&lt; ((edge+1)%4)+1 &lt;&lt; &quot;; GPS endpoint error &quot;
+                    &lt;&lt; 1000.0*norm(gpsXYZ - destination)
+                    &lt;&lt; &quot; mm; maximum straight-line deviation &quot;
+                    &lt;&lt; 1000.0*maxCrossTrack &lt;&lt; &quot; mm\n&quot;;
+          edge = (edge + 1) % 4;
+          if (edge == 0) {
+            ++lap;
+            std::cout &lt;&lt; &quot;Completed 3D loop &quot; &lt;&lt; lap &lt;&lt; &quot;\n&quot;;
+          }
+          progress = 0.0;
+          commanded = TARGETS[edge];
+          inToleranceSince = -1.0;
+          lagSince = -1.0;
+          warnedLag = false;
+          maxCrossTrack = 0.0;
+          std::cout &lt;&lt; &quot;Starting segment &quot; &lt;&lt; edge+1
+                    &lt;&lt; &quot; -&gt; &quot; &lt;&lt; ((edge+1)%4)+1 &lt;&lt; &quot;\n&quot;;
+        }
+      } else {
+        inToleranceSince = -1.0;
+      }
+    }
+
+    if (t - lastLog &gt;= 1.0) {
+      const double elapsed = t - lastLog;
+      std::cout &lt;&lt; (mode == Mode::HOME ? &quot;HOMING&quot; : &quot;EDGE&quot;)
+                &lt;&lt; &quot; &quot; &lt;&lt; edge+1
+                &lt;&lt; &quot; | Target XYZ: &quot; &lt;&lt; commanded.x &lt;&lt; &quot;, &quot;
+                &lt;&lt; commanded.y &lt;&lt; &quot;, &quot; &lt;&lt; commanded.z
+                &lt;&lt; &quot; | GPS XYZ: &quot; &lt;&lt; gpsXYZ.x &lt;&lt; &quot;, &quot;
+                &lt;&lt; gpsXYZ.y &lt;&lt; &quot;, &quot; &lt;&lt; gpsXYZ.z
+                &lt;&lt; &quot; | Tracking error: &quot; &lt;&lt; 1000.0*norm(gpsXYZ-commanded) &lt;&lt; &quot; mm&quot;
+                &lt;&lt; &quot; | GPS path speed: &quot; &lt;&lt; 1000.0*traveledSinceLog/elapsed &lt;&lt; &quot; mm/s&quot;
+                &lt;&lt; &quot; | GPS-FK: &quot; &lt;&lt; 1000.0*gpsFkError &lt;&lt; &quot; mm\n&quot;;
+      lastLog = t;
+      traveledSinceLog = 0.0;
+    }
+  }
+  return 0;
+}
+</code></pre></details><details><summary>Raised seam tracking · SeamDemo.cpp</summary><a href="appendix/SeamDemo.cpp" download>Download SeamDemo.cpp</a><pre tabindex="0"><code>// Robot_Arm_JRDSGN: continuous 3D LERP path at commanded Cartesian speed (Webots R2025a)
+// Uses the exact saved hinge/endpoint transforms in that world file.
+// IMPORTANT: If you change translations, rotations, anchors, or capsule size,
+// these calibration values must be regenerated.
+// Traces a varying-height seam using short Cartesian segments.
+// The GPS must be placed at the physical nozzle tip, not at the wrist center.
+// This is geometric inverse kinematics; it is NOT a collision-aware path planner.
+// Use this whole file as the ONLY .cpp controller translation unit (one main()).
+
+#include &lt;webots/Supervisor.hpp&gt;
+#include &lt;webots/Node.hpp&gt;
+#include &lt;webots/Field.hpp&gt;
+#include &lt;webots/Motor.hpp&gt;
+#include &lt;webots/GPS.hpp&gt;
+#include &lt;webots/PositionSensor.hpp&gt;
+
+#include &lt;algorithm&gt;
+#include &lt;array&gt;
+#include &lt;cmath&gt;
+#include &lt;iomanip&gt;
+#include &lt;fstream&gt;
+#include &lt;iostream&gt;
+#include &lt;limits&gt;
+#include &lt;vector&gt;
+
+using namespace webots;
+
+constexpr double PI = 3.14159265358979323846;
+constexpr double DEG = 180.0 / PI;
+
+struct Vec3 {
+  double x, y, z;
+};
+
+Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3 operator*(Vec3 a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+double norm(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+
+struct Mat3 { double m[3][3]; };
+
+Mat3 identity() { return {{{1,0,0}, {0,1,0}, {0,0,1}}}; }
+
+Mat3 rotateY(double a) {
+  double c = std::cos(a), s = std::sin(a);
+  return {{{c,0,s}, {0,1,0}, {-s,0,c}}};
+}
+Mat3 rotateZ(double a) {
+  double c = std::cos(a), s = std::sin(a);
+  return {{{c,-s,0}, {s,c,0}, {0,0,1}}};
+}
+Mat3 operator*(const Mat3&amp; a, const Mat3&amp; b) {
+  Mat3 out = {};
+  for (int i = 0; i &lt; 3; ++i)
+    for (int j = 0; j &lt; 3; ++j)
+      for (int k = 0; k &lt; 3; ++k)
+        out.m[i][j] += a.m[i][k] * b.m[k][j];
+  return out;
+}
+Vec3 operator*(const Mat3&amp; a, Vec3 v) {
+  return {
+    a.m[0][0]*v.x + a.m[0][1]*v.y + a.m[0][2]*v.z,
+    a.m[1][0]*v.x + a.m[1][1]*v.y + a.m[1][2]*v.z,
+    a.m[2][0]*v.x + a.m[2][1]*v.y + a.m[2][2]*v.z
+  };
+}
+
+struct Pose { Vec3 p; Mat3 R; };
+using Angles = std::array&lt;double, 4&gt;; // yaw, shoulder, elbow, wrist
+
+// Calibration extracted directly from the uploaded v1(2).wbt.
+const Angles SAVED_ANGLES = {{
+  0.47241754261270014, -0.21243692892539817,
+  0.13347644291382915, 0.07896048601156902
+}};
+const Vec3 ANCHOR[4] = {
+  {0.0, 0.0, 0.10},
+  {0.0, 0.0, 0.05},
+  {0.0, 0.0, 0.15},
+  {0.0, 0.0, 0.15}
+};
+const Vec3 REST_TRANSLATION[4] = {
+  {0.0, 0.0, 0.0},
+  {-0.0420849120531163, 0.0, 0.1873753981258794},
+  {-0.13005249713086958, 0.0, 0.15074608245198642},
+  {0.0023663538498274826, 0.0, 0.17990652720489972}
+};
+
+Mat3 restRotation(int joint) {
+  switch (joint) {
+    case 0: return rotateZ(0.23809203402156873);
+    case 1: return rotateY(-0.2145613491801033);
+    case 2: return rotateY(-1.4373188642657573);
+    default: return rotateY(0.07896048601156626);
+  }
+}
+
+// Returns the world XYZ of the LOWER end of the capsule (along capsule +Z).
+// Capsule is 0.1m high with 0.025m hemispherical caps, hence 0.075m
+// from the capsule center to the outermost tip.
+Vec3 nozzleTipXYZ(const Angles&amp; q) {
+  Pose parent = {{0.0, 0.0, 0.025}, identity()};
+
+  for (int i = 0; i &lt; 4; ++i) {
+    double delta = q[i] - SAVED_ANGLES[i];
+    Mat3 turn = (i == 0) ? rotateZ(delta) : rotateY(delta);
+    // Rotate this endpoint around its parent&#x27;s hinge anchor.
+    Vec3 offset = ANCHOR[i] + turn * (REST_TRANSLATION[i] - ANCHOR[i]);
+    Pose child = {parent.p + parent.R * offset,
+                  parent.R * turn * restRotation(i)};
+    parent = child;
+  }
+
+  // Wrist has a child Solid at (-0.06,0,0), rotated -90deg about Y.
+  Vec3 capsuleCenter = parent.p + parent.R * Vec3{-0.06, 0.0, 0.0};
+  Vec3 tipDirection = parent.R * (rotateY(-1.5707953071795862) * Vec3{0.0, 0.0, 1.0});
+  return capsuleCenter + tipDirection * 0.075;
+}
+
+Angles compensated(double yaw, double shoulder, double elbow) {
+  // With this uploaded model, a sum of zero keeps the capsule pointing down.
+  return {{yaw, shoulder, elbow, -shoulder - elbow}};
+}
+
+// Solve a 3x3 linear system with pivoting (returns false if singular).
+bool solve3(double A[3][3], double b[3], double x[3]) {
+  for (int c = 0; c &lt; 3; ++c) {
+    int best = c;
+    for (int r = c + 1; r &lt; 3; ++r)
+      if (std::fabs(A[r][c]) &gt; std::fabs(A[best][c])) best = r;
+    if (std::fabs(A[best][c]) &lt; 1e-12) return false;
+    for (int j = c; j &lt; 3; ++j) std::swap(A[c][j], A[best][j]);
+    std::swap(b[c], b[best]);
+    for (int r = c + 1; r &lt; 3; ++r) {
+      double scale = A[r][c] / A[c][c];
+      for (int j = c; j &lt; 3; ++j) A[r][j] -= scale * A[c][j];
+      b[r] -= scale * b[c];
+    }
+  }
+  for (int r = 2; r &gt;= 0; --r) {
+    double v = b[r];
+    for (int j = r + 1; j &lt; 3; ++j) v -= A[r][j] * x[j];
+    x[r] = v / A[r][r];
+  }
+  return true;
+}
+
+bool inverseKinematics(Vec3 target, Angles start, Angles&amp; result) {
+  double x[3] = {start[0], start[1], start[2]};
+  const double h = 1e-5;
+  const double damping = 0.01; // meters, regularizes near-singular targets
+
+  for (int iteration = 0; iteration &lt; 250; ++iteration) {
+    Angles q = compensated(x[0], x[1], x[2]);
+    Vec3 point = nozzleTipXYZ(q);
+    Vec3 error = target - point;
+    if (norm(error) &lt; 0.0001) { // 0.1 mm modeled positional tolerance
+      result = q;
+      return true;
+    }
+
+    double J[3][3] = {};
+    for (int j = 0; j &lt; 3; ++j) {
+      double xp[3] = {x[0], x[1], x[2]};
+      xp[j] += h;
+      Vec3 next = nozzleTipXYZ(compensated(xp[0], xp[1], xp[2]));
+      Vec3 slope = (next - point) * (1.0 / h);
+      J[0][j] = slope.x;
+      J[1][j] = slope.y;
+      J[2][j] = slope.z;
+    }
+
+    double e[3] = {error.x, error.y, error.z};
+    double A[3][3] = {}, b[3] = {}, dx[3] = {};
+    for (int i = 0; i &lt; 3; ++i) {
+      for (int k = 0; k &lt; 3; ++k) {
+        b[i] += J[k][i] * e[k];
+        for (int j = 0; j &lt; 3; ++j)
+          A[i][j] += J[k][i] * J[k][j];
+      }
+      A[i][i] += damping * damping;
+    }
+    if (!solve3(A, b, dx)) return false;
+
+    for (int j = 0; j &lt; 3; ++j)
+      x[j] += std::max(-0.12, std::min(0.12, dx[j]));
+
+    // Conservative software limits for this visualization, not physical limits.
+    x[0] = std::max(-3.0, std::min(3.0, x[0]));
+    x[1] = std::max(-2.0, std::min(2.0, x[1]));
+    x[2] = std::max(-2.0, std::min(2.0, x[2]));
+    if (std::fabs(x[1] + x[2]) &gt; 2.5) return false;
+  }
+  return false;
+}
+
+// Distance from point p to the finite segment [a, b], meters.
+double distanceToSegment(Vec3 p, Vec3 a, Vec3 b) {
+  Vec3 d = b - a;
+  double length2 = d.x*d.x + d.y*d.y + d.z*d.z;
+  if (length2 &lt;= 1e-15) return norm(p - a);
+  Vec3 ap = p - a;
+  double u = (ap.x*d.x + ap.y*d.y + ap.z*d.z) / length2;
+  u = std::max(0.0, std::min(1.0, u));
+  return norm(p - (a + d*u));
+}
+
+bool finiteVec(Vec3 v) {
+  return std::isfinite(v.x) &amp;&amp; std::isfinite(v.y) &amp;&amp; std::isfinite(v.z);
+}
+
+int main() {
+  Supervisor robot;
+  auto *trace = robot.getFromDef(&quot;TRACE_POINTS&quot;);
+  auto *line = robot.getFromDef(&quot;TRACE_LINE&quot;);
+  if (!trace || !line) return 1;
+  auto *positions = trace-&gt;getField(&quot;point&quot;);
+  auto *indices = line-&gt;getField(&quot;coordIndex&quot;);
+  int traceCount = 0;
+  Vec3 lastMark{};
+  robot.setLabel(0,&quot;PROFILED SEAM   |   WHITE: TARGET   /   GREEN: GPS&quot;,0.02,0.02,0.045,0xffffff,0.0,&quot;Arial&quot;);
+  const int timeStep = static_cast&lt;int&gt;(robot.getBasicTimeStep());
+  if (timeStep &lt;= 0) {
+    std::cerr &lt;&lt; &quot;ERROR: Invalid simulation timestep.\n&quot;;
+    return 1;
+  }
+
+  // === PARAMETERS YOU CAN EDIT ===
+  constexpr double DESIRED_SPEED_MPS = 0.050;    // 50 mm/s nominal Cartesian speed
+  constexpr double MOTOR_SPEED_LIMIT = 1.20;     // rad/s, per motor
+  constexpr double MAX_PATH_SPACING = 0.001;     // 1 mm maximum sample spacing
+  constexpr double ARRIVAL_TOLERANCE = 0.002;    // GPS must be within 2 mm at corners
+  constexpr double TRACKING_PAUSE_ERROR = 0.005; // hold path clock if GPS lags &gt;5 mm
+  constexpr double CORNER_SETTLE_TIME = 0.25;    // seconds stopped at each corner
+
+  // Closed panel seam with two crests and two troughs. Coordinates in meters.
+  const std::array&lt;Vec3, 32&gt; TARGETS = {{
+    {-0.26300000, -0.09000000, 0.22200000},
+    {-0.26390309, -0.08102585, 0.22888830},
+    {-0.26657766, -0.07239656, 0.23472792},
+    {-0.27092093, -0.06444377, 0.23862983},
+    {-0.27676598, -0.05747309, 0.24000000},
+    {-0.28388820, -0.05175240, 0.23862983},
+    {-0.29201388, -0.04750154, 0.23472792},
+    {-0.30083075, -0.04488388, 0.22888830},
+    {-0.31000000, -0.04400000, 0.22200000},
+    {-0.31916925, -0.04488388, 0.21511170},
+    {-0.32798612, -0.04750154, 0.20927208},
+    {-0.33611180, -0.05175240, 0.20537017},
+    {-0.34323402, -0.05747309, 0.20400000},
+    {-0.34907907, -0.06444377, 0.20537017},
+    {-0.35342234, -0.07239656, 0.20927208},
+    {-0.35609691, -0.08102585, 0.21511170},
+    {-0.35700000, -0.09000000, 0.22200000},
+    {-0.35609691, -0.09897415, 0.22888830},
+    {-0.35342234, -0.10760344, 0.23472792},
+    {-0.34907907, -0.11555623, 0.23862983},
+    {-0.34323402, -0.12252691, 0.24000000},
+    {-0.33611180, -0.12824760, 0.23862983},
+    {-0.32798612, -0.13249846, 0.23472792},
+    {-0.31916925, -0.13511612, 0.22888830},
+    {-0.31000000, -0.13600000, 0.22200000},
+    {-0.30083075, -0.13511612, 0.21511170},
+    {-0.29201388, -0.13249846, 0.20927208},
+    {-0.28388820, -0.12824760, 0.20537017},
+    {-0.27676598, -0.12252691, 0.20400000},
+    {-0.27092093, -0.11555623, 0.20537017},
+    {-0.26657766, -0.10760344, 0.20927208},
+    {-0.26390309, -0.09897415, 0.21511170}
+  }};
+  const int edgeCount = static_cast&lt;int&gt;(TARGETS.size());
+
+  // === WEBOTS DEVICES ===
+  const char* motorNames[4] = {&quot;yaw&quot;, &quot;joint1&quot;, &quot;joint2&quot;, &quot;joint3&quot;};
+  const char* sensorNames[4] = {
+    &quot;yaw_sensor&quot;, &quot;joint1_sensor&quot;, &quot;joint2_sensor&quot;, &quot;joint3_sensor&quot;
+  };
+  Motor* motors[4] = {};
+  PositionSensor* sensors[4] = {};
+  for (int i = 0; i &lt; 4; ++i) {
+    motors[i] = robot.getMotor(motorNames[i]);
+    sensors[i] = robot.getPositionSensor(sensorNames[i]);
+    if (!motors[i] || !sensors[i]) {
+      std::cerr &lt;&lt; &quot;ERROR: Missing device: &quot; &lt;&lt; motorNames[i]
+                &lt;&lt; &quot; or &quot; &lt;&lt; sensorNames[i] &lt;&lt; &quot;\n&quot;;
+      return 1;
+    }
+    motors[i]-&gt;setVelocity(MOTOR_SPEED_LIMIT);
+    sensors[i]-&gt;enable(timeStep);
+  }
+  GPS* gps = robot.getGPS(&quot;nozzle_gps&quot;);
+  if (!gps) {
+    std::cerr &lt;&lt; &quot;ERROR: GPS named &#x27;nozzle_gps&#x27; is missing.\n&quot;;
+    return 1;
+  }
+  gps-&gt;enable(timeStep);
+  if (robot.step(timeStep) == -1) return 0;
+
+  auto readAngles = [&amp;]() -&gt; Angles {
+    Angles q;
+    for (int i = 0; i &lt; 4; ++i) q[i] = sensors[i]-&gt;getValue();
+    return q;
+  };
+  auto readGPS = [&amp;]() -&gt; Vec3 {
+    const double* p = gps-&gt;getValues();
+    return {p[0], p[1], p[2]};
+  };
+  auto sendAngles = [&amp;](const Angles&amp; targetQ, const Angles&amp; measuredQ) {
+    motors[0]-&gt;setPosition(targetQ[0]);
+    motors[1]-&gt;setPosition(targetQ[1]);
+    motors[2]-&gt;setPosition(targetQ[2]);
+    // Use ACTUAL shoulder/elbow positions for nozzle pitch compensation.
+    motors[3]-&gt;setPosition(-measuredQ[1] - measuredQ[2]);
+  };
+
+  Angles initial = readAngles();
+  Vec3 initialGPS = readGPS();
+  const double initialGPSDifference = norm(initialGPS - nozzleTipXYZ(initial));
+  if (!finiteVec(initialGPS) || !std::isfinite(initialGPSDifference) ||
+      initialGPSDifference &gt; 0.020) {
+    std::cerr &lt;&lt; &quot;ERROR: nozzle_gps differs from model by &gt;20 mm at startup.\n&quot;
+              &lt;&lt; &quot;Check GPS translation and any changes to link geometry.\n&quot;;
+    return 1;
+  }
+
+  // Precompute IK solutions at &lt;=1 mm intervals across every 3D edge.
+  // Unlike the original flat-square code, edges may have ANY length.
+  // Sequential IK seeds keep us on the same joint configuration branch.
+  struct EdgePath {
+    double length = 0.0;
+    std::vector&lt;Angles&gt; poses;
+  };
+  std::vector&lt;EdgePath&gt; edges(edgeCount);
+  Angles seed = initial;
+  double maximumJointSlope = 0.0; // rad of joint change per meter
+  int totalSamples = 0;
+  for (int e = 0; e &lt; edgeCount; ++e) {
+    const Vec3 a = TARGETS[e];
+    const Vec3 b = TARGETS[(e + 1) % edgeCount];
+    EdgePath&amp; ep = edges[e];
+    ep.length = norm(b - a);
+    if (ep.length &lt; 1e-6) {
+      std::cerr &lt;&lt; &quot;ERROR: Points &quot; &lt;&lt; e+1 &lt;&lt; &quot; and &quot; &lt;&lt; (e+1)%edgeCount+1
+                &lt;&lt; &quot; are identical.\n&quot;;
+      return 1;
+    }
+    const int intervals = static_cast&lt;int&gt;(std::ceil(ep.length / MAX_PATH_SPACING));
+    const double segmentSpacing = ep.length / intervals;
+    ep.poses.reserve(intervals + 1);
+
+    for (int j = 0; j &lt;= intervals; ++j) {
+      const double u = static_cast&lt;double&gt;(j) / intervals;
+      const Vec3 target = a + (b - a) * u; // LERP in Cartesian XYZ
+      Angles solution;
+      if (!inverseKinematics(target, seed, solution)) {
+        std::cerr &lt;&lt; &quot;ERROR: IK cannot reach segment &quot; &lt;&lt; (e + 1)
+                  &lt;&lt; &quot; at &quot; &lt;&lt; (100.0*u) &lt;&lt; &quot;%: XYZ (&quot;
+                  &lt;&lt; target.x &lt;&lt; &quot;, &quot; &lt;&lt; target.y &lt;&lt; &quot;, &quot; &lt;&lt; target.z
+                  &lt;&lt; &quot;). No movement started.\n&quot;;
+        return 1;
+      }
+      if (!ep.poses.empty()) {
+        for (int k = 0; k &lt; 4; ++k) {
+          const double step = std::fabs(solution[k] - ep.poses.back()[k]);
+          if (step &gt; 0.08) {
+            std::cerr &lt;&lt; &quot;ERROR: IK joint discontinuity on segment &quot; &lt;&lt; e+1
+                      &lt;&lt; &quot;; refusing to command a sudden jump.\n&quot;;
+            return 1;
+          }
+          maximumJointSlope = std::max(maximumJointSlope, step / segmentSpacing);
+        }
+      } else if (e &gt; 0) {
+        for (int k = 0; k &lt; 4; ++k) {
+          if (std::fabs(solution[k] - edges[e-1].poses.back()[k]) &gt; 0.03) {
+            std::cerr &lt;&lt; &quot;ERROR: IK joint discontinuity at corner &quot; &lt;&lt; e+1 &lt;&lt; &quot;\n&quot;;
+            return 1;
+          }
+        }
+      }
+      ep.poses.push_back(solution);
+      seed = solution;
+    }
+    totalSamples += static_cast&lt;int&gt;(ep.poses.size());
+  }
+  // Complete a loop without snapping to a different IK solution.
+  for (int k = 0; k &lt; 4; ++k) {
+    if (std::fabs(edges.back().poses.back()[k] - edges[0].poses.front()[k]) &gt; 0.03) {
+      std::cerr &lt;&lt; &quot;ERROR: IK path does not close smoothly at point 1.\n&quot;;
+      return 1;
+    }
+  }
+
+  // Respect joint velocity constraints, including the wrist&#x27;s ideal movement.
+  double pathSpeed = DESIRED_SPEED_MPS;
+  if (maximumJointSlope &gt; 0.0)
+    pathSpeed = std::min(pathSpeed, 0.75*MOTOR_SPEED_LIMIT/maximumJointSlope);
+  if (!std::isfinite(pathSpeed) || pathSpeed &lt;= 0.0) {
+    std::cerr &lt;&lt; &quot;ERROR: Invalid calculated path speed.\n&quot;;
+    return 1;
+  }
+
+  // Interpolate between adjacent precomputed IK poses, indexed by distance.
+  auto anglesAlong = [&amp;](int edge, double along) -&gt; Angles {
+    const EdgePath&amp; ep = edges[edge];
+    const double s = std::max(0.0, std::min(ep.length, along));
+    const int intervals = static_cast&lt;int&gt;(ep.poses.size()) - 1;
+    const double u = s / ep.length * intervals;
+    const int i = std::min(intervals-1, static_cast&lt;int&gt;(std::floor(u)));
+    const double frac = std::max(0.0, std::min(1.0, u - i));
+    Angles q;
+    for (int k = 0; k &lt; 4; ++k)
+      q[k] = ep.poses[i][k]*(1.0-frac) + ep.poses[i+1][k]*frac;
+    return q;
+  };
+
+  std::cout &lt;&lt; std::fixed &lt;&lt; std::setprecision(3);
+  std::cout &lt;&lt; &quot;\n3D CARTESIAN LERP LOOP: profiled panel seam\n&quot;
+            &lt;&lt; &quot;Straight-line commanded speed: &quot; &lt;&lt; 1000.0*pathSpeed &lt;&lt; &quot; mm/s&quot;;
+  if (pathSpeed &lt; DESIRED_SPEED_MPS - 1e-9)
+    std::cout &lt;&lt; &quot; (reduced from 50 mm/s to respect motor speed limits)&quot;;
+  std::cout &lt;&lt; &quot;\nPrecomputed &quot; &lt;&lt; totalSamples &lt;&lt; &quot; IK poses at &lt;=1 mm spacing.\n&quot;
+            &lt;&lt; &quot;GPS tracking, wrist pitch compensation ON.\n&quot;
+            &lt;&lt; &quot;Moving to point 1 before tracing the loop.\n&quot;;
+  for (int e = 0; e &lt; edgeCount; ++e)
+    std::cout &lt;&lt; &quot;Segment &quot; &lt;&lt; e+1 &lt;&lt; &quot; -&gt; &quot; &lt;&lt; (e+1)%edgeCount+1
+              &lt;&lt; &quot; length: &quot; &lt;&lt; 1000.0*edges[e].length &lt;&lt; &quot; mm\n&quot;;
+
+  enum class Mode { HOME, TRACE };
+  Mode mode = Mode::HOME;
+  int edge = 0;
+  int lap = 0;
+  double progress = 0.0;
+  double inToleranceSince = -1.0;
+  double lagSince = -1.0;
+  double maxCrossTrack = 0.0;
+  double lastTime = robot.getTime();
+  double lastLog = lastTime;
+  double traveledSinceLog = 0.0;
+  Vec3 lastGPS = initialGPS;
+  Vec3 commanded = TARGETS[0];
+  bool warnedLag = false;
+
+  std::ofstream telemetry(&quot;seam_telemetry.csv&quot;);
+  if (!telemetry) { std::cerr &lt;&lt; &quot;Cannot open seam_telemetry.csv\n&quot;; return 1; }
+  telemetry &lt;&lt; &quot;simulation_s,lap,segment,target_x_m,target_y_m,target_z_m,gps_x_m,gps_y_m,gps_z_m,tracking_mm,cross_track_mm\n&quot;;
+  telemetry &lt;&lt; std::fixed &lt;&lt; std::setprecision(7);
+  while (robot.step(timeStep) != -1) {
+    const double t = robot.getTime();
+    const double dt = std::max(0.0, std::min(0.1, t - lastTime));
+    lastTime = t;
+    const Angles measured = readAngles();
+    const Vec3 gpsXYZ = readGPS();
+    if (!finiteVec(gpsXYZ)) {
+      std::cerr &lt;&lt; &quot;ERROR: Invalid GPS XYZ. Stopping.\n&quot;;
+      return 1;
+    }
+    traveledSinceLog += norm(gpsXYZ - lastGPS);
+    lastGPS = gpsXYZ;
+    const double gpsFkError = norm(gpsXYZ - nozzleTipXYZ(measured));
+    if (!std::isfinite(gpsFkError) || gpsFkError &gt; 0.020) {
+      std::cerr &lt;&lt; &quot;ERROR: GPS and FK diverged by &gt;20 mm. Stopping.\n&quot;;
+      return 1;
+    }
+
+    if (mode == Mode::HOME) {
+      commanded = TARGETS[0];
+      sendAngles(edges[0].poses.front(), measured);
+      if (norm(gpsXYZ - commanded) &lt;= ARRIVAL_TOLERANCE) {
+        if (inToleranceSince &lt; 0.0) inToleranceSince = t;
+        if (t - inToleranceSince &gt;= CORNER_SETTLE_TIME) {
+          mode = Mode::TRACE;
+          edge = 0;
+          progress = 0.0;
+          inToleranceSince = -1.0;
+          std::cout &lt;&lt; &quot;At point 1; tracing segment 1 -&gt; 2.\n&quot;;
+        }
+      } else {
+        inToleranceSince = -1.0;
+      }
+    } else {
+      // Advance the target distance using real simulation dt and commanded m/s.
+      // If GPS is significantly behind the previous target, pause the clock.
+      if (lap == 0 &amp;&amp; traceCount &lt; 2000 &amp;&amp; (!traceCount || norm(gpsXYZ-lastMark) &gt;= 0.0008)) {
+        double xyz[] = {gpsXYZ.x,gpsXYZ.y,gpsXYZ.z};
+        if (traceCount &lt; 2) positions-&gt;setMFVec3f(traceCount,xyz);
+        else {
+          positions-&gt;insertMFVec3f(-1,xyz);
+          indices-&gt;insertMFInt32(-1,traceCount);
+        }
+        if (!traceCount) positions-&gt;setMFVec3f(1,xyz);
+        lastMark = gpsXYZ;
+        ++traceCount;
+      }
+      // GPS is sampled before sending the next command. Pair it with the previous command.
+      telemetry &lt;&lt; t &lt;&lt; &#x27;,&#x27; &lt;&lt; lap+1 &lt;&lt; &#x27;,&#x27; &lt;&lt; edge+1 &lt;&lt; &#x27;,&#x27; &lt;&lt; commanded.x &lt;&lt; &#x27;,&#x27; &lt;&lt; commanded.y &lt;&lt; &#x27;,&#x27; &lt;&lt; commanded.z &lt;&lt; &#x27;,&#x27;
+                &lt;&lt; gpsXYZ.x &lt;&lt; &#x27;,&#x27; &lt;&lt; gpsXYZ.y &lt;&lt; &#x27;,&#x27; &lt;&lt; gpsXYZ.z &lt;&lt; &#x27;,&#x27; &lt;&lt; 1000*norm(gpsXYZ-commanded) &lt;&lt; &#x27;,&#x27;
+                &lt;&lt; 1000*distanceToSegment(gpsXYZ,TARGETS[edge],TARGETS[(edge+1)%edgeCount]) &lt;&lt; &#x27;\n&#x27;;
+      const bool behind = norm(gpsXYZ - commanded) &gt; TRACKING_PAUSE_ERROR;
+      if (!behind)
+        progress = std::min(edges[edge].length, progress + pathSpeed*dt);
+      else if (lagSince &lt; 0.0)
+        lagSince = t;
+      if (!behind) {
+        lagSince = -1.0;
+        warnedLag = false;
+      } else if (!warnedLag &amp;&amp; lagSince &gt;= 0.0 &amp;&amp; t - lagSince &gt; 3.0) {
+        std::cerr &lt;&lt; &quot;WARNING: GPS is &gt;5 mm behind commanded position for 3 s; &quot;
+                  &lt;&lt; &quot;holding path progress until robot catches up.\n&quot;;
+        warnedLag = true;
+      }
+
+      const double alpha = progress / edges[edge].length;
+      commanded = TARGETS[edge] +
+                  (TARGETS[(edge+1)%edgeCount] - TARGETS[edge])*alpha;
+      sendAngles(anglesAlong(edge, progress), measured);
+      maxCrossTrack = std::max(maxCrossTrack,
+          distanceToSegment(gpsXYZ, TARGETS[edge], TARGETS[(edge+1)%edgeCount]));
+
+      const Vec3 destination = TARGETS[(edge+1)%edgeCount];
+      if (progress &gt;= edges[edge].length - 1e-12 &amp;&amp;
+          norm(gpsXYZ - destination) &lt;= ARRIVAL_TOLERANCE) {
+        if (inToleranceSince &lt; 0.0) inToleranceSince = t;
+        if (edge != edgeCount - 1 || t - inToleranceSince &gt;= CORNER_SETTLE_TIME) {
+          std::cout &lt;&lt; &quot;Completed segment &quot; &lt;&lt; edge+1 &lt;&lt; &quot; -&gt; &quot;
+                    &lt;&lt; ((edge+1)%edgeCount)+1 &lt;&lt; &quot;; GPS endpoint error &quot;
+                    &lt;&lt; 1000.0*norm(gpsXYZ - destination)
+                    &lt;&lt; &quot; mm; maximum straight-line deviation &quot;
+                    &lt;&lt; 1000.0*maxCrossTrack &lt;&lt; &quot; mm\n&quot;;
+          edge = (edge + 1) % edgeCount;
+          if (edge == 0) {
+            ++lap;
+            telemetry.flush();
+            std::cout &lt;&lt; &quot;Completed 3D loop &quot; &lt;&lt; lap &lt;&lt; &quot;\n&quot;;
+          }
+          progress = 0.0;
+          commanded = TARGETS[edge];
+          inToleranceSince = -1.0;
+          lagSince = -1.0;
+          warnedLag = false;
+          maxCrossTrack = 0.0;
+          std::cout &lt;&lt; &quot;Starting segment &quot; &lt;&lt; edge+1
+                    &lt;&lt; &quot; -&gt; &quot; &lt;&lt; ((edge+1)%edgeCount)+1 &lt;&lt; &quot;\n&quot;;
+        }
+      } else {
+        inToleranceSince = -1.0;
+      }
+    }
+
+    if (t - lastLog &gt;= 1.0) {
+      const double elapsed = t - lastLog;
+      std::cout &lt;&lt; (mode == Mode::HOME ? &quot;HOMING&quot; : &quot;EDGE&quot;)
+                &lt;&lt; &quot; &quot; &lt;&lt; edge+1
+                &lt;&lt; &quot; | Target XYZ: &quot; &lt;&lt; commanded.x &lt;&lt; &quot;, &quot;
+                &lt;&lt; commanded.y &lt;&lt; &quot;, &quot; &lt;&lt; commanded.z
+                &lt;&lt; &quot; | GPS XYZ: &quot; &lt;&lt; gpsXYZ.x &lt;&lt; &quot;, &quot;
+                &lt;&lt; gpsXYZ.y &lt;&lt; &quot;, &quot; &lt;&lt; gpsXYZ.z
+                &lt;&lt; &quot; | Tracking error: &quot; &lt;&lt; 1000.0*norm(gpsXYZ-commanded) &lt;&lt; &quot; mm&quot;
+                &lt;&lt; &quot; | GPS path speed: &quot; &lt;&lt; 1000.0*traveledSinceLog/elapsed &lt;&lt; &quot; mm/s&quot;
+                &lt;&lt; &quot; | GPS-FK: &quot; &lt;&lt; 1000.0*gpsFkError &lt;&lt; &quot; mm\n&quot;;
+      robot.setLabel(1,(std::string(mode == Mode::HOME ? &quot;HOMING&quot; : &quot;TRACING&quot;) +
+          &quot;   |   Lap &quot; + std::to_string(lap+1) + &quot;   |   Segment &quot; + std::to_string(edge+1) + &quot;/32&quot;).c_str(),
+          0.02,0.08,0.04,0xa1f2cc,0.0,&quot;Arial&quot;);
+      lastLog = t;
+      traveledSinceLog = 0.0;
+    }
+  }
+  return 0;
+}
+</code></pre></details><details><summary>Hatch repair · HatchRepair.cpp</summary><a href="appendix/HatchRepair.cpp" download>Download HatchRepair.cpp</a><pre tabindex="0"><code>// Robot_Arm_JRDSGN: continuous 3D LERP path at commanded Cartesian speed (Webots R2025a)
+// Uses the exact saved hinge/endpoint transforms in that world file.
+// IMPORTANT: If you change translations, rotations, anchors, or capsule size,
+// these calibration values must be regenerated.
+// Traces a varying-height seam using short Cartesian segments.
+// The GPS must be placed at the physical nozzle tip, not at the wrist center.
+// This is geometric inverse kinematics; it is NOT a collision-aware path planner.
+// Use this whole file as the ONLY .cpp controller translation unit (one main()).
+
+#include &lt;webots/Supervisor.hpp&gt;
+#include &lt;webots/Node.hpp&gt;
+#include &lt;webots/Field.hpp&gt;
+#include &lt;webots/Motor.hpp&gt;
+#include &lt;webots/GPS.hpp&gt;
+#include &lt;webots/PositionSensor.hpp&gt;
+
+#include &lt;algorithm&gt;
+#include &lt;array&gt;
+#include &lt;cmath&gt;
+#include &lt;iomanip&gt;
+#include &lt;fstream&gt;
+#include &lt;sstream&gt;
+#include &lt;ctime&gt;
+#include &lt;string&gt;
+#include &lt;iostream&gt;
+#include &lt;limits&gt;
+#include &lt;vector&gt;
+
+using namespace webots;
+
+constexpr double PI = 3.14159265358979323846;
+constexpr double DEG = 180.0 / PI;
+
+struct Vec3 {
+  double x, y, z;
+};
+
+Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3 operator*(Vec3 a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+double norm(Vec3 a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+
+struct Mat3 { double m[3][3]; };
+
+Mat3 identity() { return {{{1,0,0}, {0,1,0}, {0,0,1}}}; }
+
+Mat3 rotateY(double a) {
+  double c = std::cos(a), s = std::sin(a);
+  return {{{c,0,s}, {0,1,0}, {-s,0,c}}};
+}
+Mat3 rotateZ(double a) {
+  double c = std::cos(a), s = std::sin(a);
+  return {{{c,-s,0}, {s,c,0}, {0,0,1}}};
+}
+Mat3 operator*(const Mat3&amp; a, const Mat3&amp; b) {
+  Mat3 out = {};
+  for (int i = 0; i &lt; 3; ++i)
+    for (int j = 0; j &lt; 3; ++j)
+      for (int k = 0; k &lt; 3; ++k)
+        out.m[i][j] += a.m[i][k] * b.m[k][j];
+  return out;
+}
+Vec3 operator*(const Mat3&amp; a, Vec3 v) {
+  return {
+    a.m[0][0]*v.x + a.m[0][1]*v.y + a.m[0][2]*v.z,
+    a.m[1][0]*v.x + a.m[1][1]*v.y + a.m[1][2]*v.z,
+    a.m[2][0]*v.x + a.m[2][1]*v.y + a.m[2][2]*v.z
+  };
+}
+
+struct Pose { Vec3 p; Mat3 R; };
+using Angles = std::array&lt;double, 4&gt;; // yaw, shoulder, elbow, wrist
+
+// Calibration extracted directly from the uploaded v1(2).wbt.
+const Angles SAVED_ANGLES = {{
+  0.47241754261270014, -0.21243692892539817,
+  0.13347644291382915, 0.07896048601156902
+}};
+const Vec3 ANCHOR[4] = {
+  {0.0, 0.0, 0.10},
+  {0.0, 0.0, 0.05},
+  {0.0, 0.0, 0.15},
+  {0.0, 0.0, 0.15}
+};
+const Vec3 REST_TRANSLATION[4] = {
+  {0.0, 0.0, 0.0},
+  {-0.0420849120531163, 0.0, 0.1873753981258794},
+  {-0.13005249713086958, 0.0, 0.15074608245198642},
+  {0.0023663538498274826, 0.0, 0.17990652720489972}
+};
+
+Mat3 restRotation(int joint) {
+  switch (joint) {
+    case 0: return rotateZ(0.23809203402156873);
+    case 1: return rotateY(-0.2145613491801033);
+    case 2: return rotateY(-1.4373188642657573);
+    default: return rotateY(0.07896048601156626);
+  }
+}
+
+// Returns the world XYZ of the LOWER end of the capsule (along capsule +Z).
+// Capsule is 0.1m high with 0.025m hemispherical caps, hence 0.075m
+// from the capsule center to the outermost tip.
+Vec3 nozzleTipXYZ(const Angles&amp; q) {
+  Pose parent = {{0.0, 0.0, 0.025}, identity()};
+
+  for (int i = 0; i &lt; 4; ++i) {
+    double delta = q[i] - SAVED_ANGLES[i];
+    Mat3 turn = (i == 0) ? rotateZ(delta) : rotateY(delta);
+    // Rotate this endpoint around its parent&#x27;s hinge anchor.
+    Vec3 offset = ANCHOR[i] + turn * (REST_TRANSLATION[i] - ANCHOR[i]);
+    Pose child = {parent.p + parent.R * offset,
+                  parent.R * turn * restRotation(i)};
+    parent = child;
+  }
+
+  // Wrist has a child Solid at (-0.06,0,0), rotated -90deg about Y.
+  Vec3 capsuleCenter = parent.p + parent.R * Vec3{-0.06, 0.0, 0.0};
+  Vec3 tipDirection = parent.R * (rotateY(-1.5707953071795862) * Vec3{0.0, 0.0, 1.0});
+  return capsuleCenter + tipDirection * 0.075;
+}
+
+Angles compensated(double yaw, double shoulder, double elbow) {
+  // With this uploaded model, a sum of zero keeps the capsule pointing down.
+  return {{yaw, shoulder, elbow, -shoulder - elbow}};
+}
+
+// Solve a 3x3 linear system with pivoting (returns false if singular).
+bool solve3(double A[3][3], double b[3], double x[3]) {
+  for (int c = 0; c &lt; 3; ++c) {
+    int best = c;
+    for (int r = c + 1; r &lt; 3; ++r)
+      if (std::fabs(A[r][c]) &gt; std::fabs(A[best][c])) best = r;
+    if (std::fabs(A[best][c]) &lt; 1e-12) return false;
+    for (int j = c; j &lt; 3; ++j) std::swap(A[c][j], A[best][j]);
+    std::swap(b[c], b[best]);
+    for (int r = c + 1; r &lt; 3; ++r) {
+      double scale = A[r][c] / A[c][c];
+      for (int j = c; j &lt; 3; ++j) A[r][j] -= scale * A[c][j];
+      b[r] -= scale * b[c];
+    }
+  }
+  for (int r = 2; r &gt;= 0; --r) {
+    double v = b[r];
+    for (int j = r + 1; j &lt; 3; ++j) v -= A[r][j] * x[j];
+    x[r] = v / A[r][r];
+  }
+  return true;
+}
+
+bool inverseKinematics(Vec3 target, Angles start, Angles&amp; result) {
+  double x[3] = {start[0], start[1], start[2]};
+  const double h = 1e-5;
+  const double damping = 0.01; // meters, regularizes near-singular targets
+
+  for (int iteration = 0; iteration &lt; 250; ++iteration) {
+    Angles q = compensated(x[0], x[1], x[2]);
+    Vec3 point = nozzleTipXYZ(q);
+    Vec3 error = target - point;
+    if (norm(error) &lt; 0.0001) { // 0.1 mm modeled positional tolerance
+      result = q;
+      return true;
+    }
+
+    double J[3][3] = {};
+    for (int j = 0; j &lt; 3; ++j) {
+      double xp[3] = {x[0], x[1], x[2]};
+      xp[j] += h;
+      Vec3 next = nozzleTipXYZ(compensated(xp[0], xp[1], xp[2]));
+      Vec3 slope = (next - point) * (1.0 / h);
+      J[0][j] = slope.x;
+      J[1][j] = slope.y;
+      J[2][j] = slope.z;
+    }
+
+    double e[3] = {error.x, error.y, error.z};
+    double A[3][3] = {}, b[3] = {}, dx[3] = {};
+    for (int i = 0; i &lt; 3; ++i) {
+      for (int k = 0; k &lt; 3; ++k) {
+        b[i] += J[k][i] * e[k];
+        for (int j = 0; j &lt; 3; ++j)
+          A[i][j] += J[k][i] * J[k][j];
+      }
+      A[i][i] += damping * damping;
+    }
+    if (!solve3(A, b, dx)) return false;
+
+    for (int j = 0; j &lt; 3; ++j)
+      x[j] += std::max(-0.12, std::min(0.12, dx[j]));
+
+    // Conservative software limits for this visualization, not physical limits.
+    x[0] = std::max(-3.0, std::min(3.0, x[0]));
+    x[1] = std::max(-2.0, std::min(2.0, x[1]));
+    x[2] = std::max(-2.0, std::min(2.0, x[2]));
+    if (std::fabs(x[1] + x[2]) &gt; 2.5) return false;
+  }
+  return false;
+}
+
+// Distance from point p to the finite segment [a, b], meters.
+double distanceToSegment(Vec3 p, Vec3 a, Vec3 b) {
+  Vec3 d = b - a;
+  double length2 = d.x*d.x + d.y*d.y + d.z*d.z;
+  if (length2 &lt;= 1e-15) return norm(p - a);
+  Vec3 ap = p - a;
+  double u = (ap.x*d.x + ap.y*d.y + ap.z*d.z) / length2;
+  u = std::max(0.0, std::min(1.0, u));
+  return norm(p - (a + d*u));
+}
+
+bool finiteVec(Vec3 v) {
+  return std::isfinite(v.x) &amp;&amp; std::isfinite(v.y) &amp;&amp; std::isfinite(v.z);
+}
+
+void setShot(Node *camera, int shot) {
+  const double eyes[][3] = {{-0.74000000,-0.73000000,0.57000000},{-0.45500000,-0.24500000,0.31200000},{-0.33200000,-0.10700000,0.49200000}};
+  const double rotations[][4] = {{-0.16403740,0.35322070,0.92104661,0.93402665},{-0.17555570,0.42185864,0.88950294,0.87518620},{-0.30421666,0.89122736,0.33640158,1.58538605}};
+  camera-&gt;getField(&quot;position&quot;)-&gt;setSFVec3f(eyes[shot]);
+  camera-&gt;getField(&quot;orientation&quot;)-&gt;setSFRotation(rotations[shot]);
+}
+
+int main() {
+  Supervisor robot;
+  Node *camera = robot.getFromDef(&quot;SHOT&quot;);
+  if (!camera) return 1;
+  std::array&lt;Field*,384&gt; stamps;
+  for (size_t i=0;i&lt;stamps.size();++i) {
+    Node *drop=robot.getFromDef(&quot;DROP_&quot;+std::to_string(i));
+    if (!drop) return 1;
+    stamps[i]=drop-&gt;getField(&quot;translation&quot;);
+  }
+  size_t used=0;
+  Vec3 lastStamp{};
+  double passPeak=0;
+  bool closeShot=false;
+  setShot(camera,0);
+  robot.setLabel(0,&quot;HABITAT MAINTENANCE  /  HATCH SEAM&quot;,0.025,0.025,0.044,0xffffff,0,&quot;Arial&quot;);
+  robot.setLabel(1,&quot;Positioning the applicator&quot;,0.025,0.08,0.035,0xffdc99,0,&quot;Arial&quot;);
+  const int timeStep = static_cast&lt;int&gt;(robot.getBasicTimeStep());
+  if (timeStep &lt;= 0) {
+    std::cerr &lt;&lt; &quot;ERROR: Invalid simulation timestep.\n&quot;;
+    return 1;
+  }
+
+  // === PARAMETERS YOU CAN EDIT ===
+  constexpr double DESIRED_SPEED_MPS = 0.050;    // 50 mm/s nominal Cartesian speed
+  constexpr double MOTOR_SPEED_LIMIT = 1.20;     // rad/s, per motor
+  constexpr double MAX_PATH_SPACING = 0.001;     // 1 mm maximum sample spacing
+  constexpr double ARRIVAL_TOLERANCE = 0.002;    // GPS must be within 2 mm at corners
+  constexpr double TRACKING_PAUSE_ERROR = 0.005; // hold path clock if GPS lags &gt;5 mm
+  constexpr double CORNER_SETTLE_TIME = 0.25;    // seconds stopped at each corner
+
+  // Closed panel seam with two crests and two troughs. Coordinates in meters.
+  const std::array&lt;Vec3, 32&gt; TARGETS = {{
+    {-0.26300000, -0.09000000, 0.22200000},
+    {-0.26390309, -0.08102585, 0.22888830},
+    {-0.26657766, -0.07239656, 0.23472792},
+    {-0.27092093, -0.06444377, 0.23862983},
+    {-0.27676598, -0.05747309, 0.24000000},
+    {-0.28388820, -0.05175240, 0.23862983},
+    {-0.29201388, -0.04750154, 0.23472792},
+    {-0.30083075, -0.04488388, 0.22888830},
+    {-0.31000000, -0.04400000, 0.22200000},
+    {-0.31916925, -0.04488388, 0.21511170},
+    {-0.32798612, -0.04750154, 0.20927208},
+    {-0.33611180, -0.05175240, 0.20537017},
+    {-0.34323402, -0.05747309, 0.20400000},
+    {-0.34907907, -0.06444377, 0.20537017},
+    {-0.35342234, -0.07239656, 0.20927208},
+    {-0.35609691, -0.08102585, 0.21511170},
+    {-0.35700000, -0.09000000, 0.22200000},
+    {-0.35609691, -0.09897415, 0.22888830},
+    {-0.35342234, -0.10760344, 0.23472792},
+    {-0.34907907, -0.11555623, 0.23862983},
+    {-0.34323402, -0.12252691, 0.24000000},
+    {-0.33611180, -0.12824760, 0.23862983},
+    {-0.32798612, -0.13249846, 0.23472792},
+    {-0.31916925, -0.13511612, 0.22888830},
+    {-0.31000000, -0.13600000, 0.22200000},
+    {-0.30083075, -0.13511612, 0.21511170},
+    {-0.29201388, -0.13249846, 0.20927208},
+    {-0.28388820, -0.12824760, 0.20537017},
+    {-0.27676598, -0.12252691, 0.20400000},
+    {-0.27092093, -0.11555623, 0.20537017},
+    {-0.26657766, -0.10760344, 0.20927208},
+    {-0.26390309, -0.09897415, 0.21511170}
+  }};
+  const int edgeCount = static_cast&lt;int&gt;(TARGETS.size());
+
+  // === WEBOTS DEVICES ===
+  const char* motorNames[4] = {&quot;yaw&quot;, &quot;joint1&quot;, &quot;joint2&quot;, &quot;joint3&quot;};
+  const char* sensorNames[4] = {
+    &quot;yaw_sensor&quot;, &quot;joint1_sensor&quot;, &quot;joint2_sensor&quot;, &quot;joint3_sensor&quot;
+  };
+  Motor* motors[4] = {};
+  PositionSensor* sensors[4] = {};
+  for (int i = 0; i &lt; 4; ++i) {
+    motors[i] = robot.getMotor(motorNames[i]);
+    sensors[i] = robot.getPositionSensor(sensorNames[i]);
+    if (!motors[i] || !sensors[i]) {
+      std::cerr &lt;&lt; &quot;ERROR: Missing device: &quot; &lt;&lt; motorNames[i]
+                &lt;&lt; &quot; or &quot; &lt;&lt; sensorNames[i] &lt;&lt; &quot;\n&quot;;
+      return 1;
+    }
+    motors[i]-&gt;setVelocity(MOTOR_SPEED_LIMIT);
+    sensors[i]-&gt;enable(timeStep);
+  }
+  GPS* gps = robot.getGPS(&quot;nozzle_gps&quot;);
+  if (!gps) {
+    std::cerr &lt;&lt; &quot;ERROR: GPS named &#x27;nozzle_gps&#x27; is missing.\n&quot;;
+    return 1;
+  }
+  gps-&gt;enable(timeStep);
+  if (robot.step(timeStep) == -1) return 0;
+
+  auto readAngles = [&amp;]() -&gt; Angles {
+    Angles q;
+    for (int i = 0; i &lt; 4; ++i) q[i] = sensors[i]-&gt;getValue();
+    return q;
+  };
+  auto readGPS = [&amp;]() -&gt; Vec3 {
+    const double* p = gps-&gt;getValues();
+    return {p[0], p[1], p[2]};
+  };
+  auto sendAngles = [&amp;](const Angles&amp; targetQ, const Angles&amp; measuredQ) {
+    motors[0]-&gt;setPosition(targetQ[0]);
+    motors[1]-&gt;setPosition(targetQ[1]);
+    motors[2]-&gt;setPosition(targetQ[2]);
+    // Use ACTUAL shoulder/elbow positions for nozzle pitch compensation.
+    motors[3]-&gt;setPosition(-measuredQ[1] - measuredQ[2]);
+  };
+
+  Angles initial = readAngles();
+  Vec3 initialGPS = readGPS();
+  const double initialGPSDifference = norm(initialGPS - nozzleTipXYZ(initial));
+  if (!finiteVec(initialGPS) || !std::isfinite(initialGPSDifference) ||
+      initialGPSDifference &gt; 0.020) {
+    std::cerr &lt;&lt; &quot;ERROR: nozzle_gps differs from model by &gt;20 mm at startup.\n&quot;
+              &lt;&lt; &quot;Check GPS translation and any changes to link geometry.\n&quot;;
+    return 1;
+  }
+
+  // Precompute IK solutions at &lt;=1 mm intervals across every 3D edge.
+  // Unlike the original flat-square code, edges may have ANY length.
+  // Sequential IK seeds keep us on the same joint configuration branch.
+  struct EdgePath {
+    double length = 0.0;
+    std::vector&lt;Angles&gt; poses;
+  };
+  std::vector&lt;EdgePath&gt; edges(edgeCount);
+  Angles seed = initial;
+  double maximumJointSlope = 0.0; // rad of joint change per meter
+  int totalSamples = 0;
+  for (int e = 0; e &lt; edgeCount; ++e) {
+    const Vec3 a = TARGETS[e];
+    const Vec3 b = TARGETS[(e + 1) % edgeCount];
+    EdgePath&amp; ep = edges[e];
+    ep.length = norm(b - a);
+    if (ep.length &lt; 1e-6) {
+      std::cerr &lt;&lt; &quot;ERROR: Points &quot; &lt;&lt; e+1 &lt;&lt; &quot; and &quot; &lt;&lt; (e+1)%edgeCount+1
+                &lt;&lt; &quot; are identical.\n&quot;;
+      return 1;
+    }
+    const int intervals = static_cast&lt;int&gt;(std::ceil(ep.length / MAX_PATH_SPACING));
+    const double segmentSpacing = ep.length / intervals;
+    ep.poses.reserve(intervals + 1);
+
+    for (int j = 0; j &lt;= intervals; ++j) {
+      const double u = static_cast&lt;double&gt;(j) / intervals;
+      const Vec3 target = a + (b - a) * u; // LERP in Cartesian XYZ
+      Angles solution;
+      if (!inverseKinematics(target, seed, solution)) {
+        std::cerr &lt;&lt; &quot;ERROR: IK cannot reach segment &quot; &lt;&lt; (e + 1)
+                  &lt;&lt; &quot; at &quot; &lt;&lt; (100.0*u) &lt;&lt; &quot;%: XYZ (&quot;
+                  &lt;&lt; target.x &lt;&lt; &quot;, &quot; &lt;&lt; target.y &lt;&lt; &quot;, &quot; &lt;&lt; target.z
+                  &lt;&lt; &quot;). No movement started.\n&quot;;
+        return 1;
+      }
+      if (!ep.poses.empty()) {
+        for (int k = 0; k &lt; 4; ++k) {
+          const double step = std::fabs(solution[k] - ep.poses.back()[k]);
+          if (step &gt; 0.08) {
+            std::cerr &lt;&lt; &quot;ERROR: IK joint discontinuity on segment &quot; &lt;&lt; e+1
+                      &lt;&lt; &quot;; refusing to command a sudden jump.\n&quot;;
+            return 1;
+          }
+          maximumJointSlope = std::max(maximumJointSlope, step / segmentSpacing);
+        }
+      } else if (e &gt; 0) {
+        for (int k = 0; k &lt; 4; ++k) {
+          if (std::fabs(solution[k] - edges[e-1].poses.back()[k]) &gt; 0.03) {
+            std::cerr &lt;&lt; &quot;ERROR: IK joint discontinuity at corner &quot; &lt;&lt; e+1 &lt;&lt; &quot;\n&quot;;
+            return 1;
+          }
+        }
+      }
+      ep.poses.push_back(solution);
+      seed = solution;
+    }
+    totalSamples += static_cast&lt;int&gt;(ep.poses.size());
+  }
+  // Complete a loop without snapping to a different IK solution.
+  for (int k = 0; k &lt; 4; ++k) {
+    if (std::fabs(edges.back().poses.back()[k] - edges[0].poses.front()[k]) &gt; 0.03) {
+      std::cerr &lt;&lt; &quot;ERROR: IK path does not close smoothly at point 1.\n&quot;;
+      return 1;
+    }
+  }
+
+  // Respect joint velocity constraints, including the wrist&#x27;s ideal movement.
+  double pathSpeed = DESIRED_SPEED_MPS;
+  if (maximumJointSlope &gt; 0.0)
+    pathSpeed = std::min(pathSpeed, 0.75*MOTOR_SPEED_LIMIT/maximumJointSlope);
+  if (!std::isfinite(pathSpeed) || pathSpeed &lt;= 0.0) {
+    std::cerr &lt;&lt; &quot;ERROR: Invalid calculated path speed.\n&quot;;
+    return 1;
+  }
+
+  // Interpolate between adjacent precomputed IK poses, indexed by distance.
+  auto anglesAlong = [&amp;](int edge, double along) -&gt; Angles {
+    const EdgePath&amp; ep = edges[edge];
+    const double s = std::max(0.0, std::min(ep.length, along));
+    const int intervals = static_cast&lt;int&gt;(ep.poses.size()) - 1;
+    const double u = s / ep.length * intervals;
+    const int i = std::min(intervals-1, static_cast&lt;int&gt;(std::floor(u)));
+    const double frac = std::max(0.0, std::min(1.0, u - i));
+    Angles q;
+    for (int k = 0; k &lt; 4; ++k)
+      q[k] = ep.poses[i][k]*(1.0-frac) + ep.poses[i+1][k]*frac;
+    return q;
+  };
+
+  std::cout &lt;&lt; std::fixed &lt;&lt; std::setprecision(3);
+  std::cout &lt;&lt; &quot;\n3D CARTESIAN LERP LOOP: profiled panel seam\n&quot;
+            &lt;&lt; &quot;Straight-line commanded speed: &quot; &lt;&lt; 1000.0*pathSpeed &lt;&lt; &quot; mm/s&quot;;
+  if (pathSpeed &lt; DESIRED_SPEED_MPS - 1e-9)
+    std::cout &lt;&lt; &quot; (reduced from 50 mm/s to respect motor speed limits)&quot;;
+  std::cout &lt;&lt; &quot;\nPrecomputed &quot; &lt;&lt; totalSamples &lt;&lt; &quot; IK poses at &lt;=1 mm spacing.\n&quot;
+            &lt;&lt; &quot;GPS tracking, wrist pitch compensation ON.\n&quot;
+            &lt;&lt; &quot;Moving to point 1 before tracing the loop.\n&quot;;
+  for (int e = 0; e &lt; edgeCount; ++e)
+    std::cout &lt;&lt; &quot;Segment &quot; &lt;&lt; e+1 &lt;&lt; &quot; -&gt; &quot; &lt;&lt; (e+1)%edgeCount+1
+              &lt;&lt; &quot; length: &quot; &lt;&lt; 1000.0*edges[e].length &lt;&lt; &quot; mm\n&quot;;
+
+  enum class Mode { HOME, TRACE };
+  Mode mode = Mode::HOME;
+  int edge = 0;
+  const int lap = 0;
+  double progress = 0.0;
+  double inToleranceSince = -1.0;
+  double lagSince = -1.0;
+  double maxCrossTrack = 0.0;
+  double lastTime = robot.getTime();
+  double lastLog = lastTime;
+  double traveledSinceLog = 0.0;
+  Vec3 lastGPS = initialGPS;
+  Vec3 commanded = TARGETS[0];
+  bool warnedLag = false;
+
+  std::ofstream telemetry(&quot;seam_telemetry.csv&quot;);
+  if (!telemetry) { std::cerr &lt;&lt; &quot;Cannot open seam_telemetry.csv\n&quot;; return 1; }
+  telemetry &lt;&lt; &quot;simulation_s,lap,segment,target_x_m,target_y_m,target_z_m,gps_x_m,gps_y_m,gps_z_m,tracking_mm,cross_track_mm\n&quot;;
+  telemetry &lt;&lt; std::fixed &lt;&lt; std::setprecision(7);
+  const std::string moviePath = robot.getProjectPath()+&quot;/HatchRepair-&quot;+std::to_string(std::time(nullptr))+&quot;.mp4&quot;;
+  bool recording=robot.movieIsReady();
+  if (recording) robot.movieStartRecording(moviePath,1280,720,0,90,1,false);
+  while (robot.step(timeStep) != -1) {
+    const double t = robot.getTime();
+    const double dt = std::max(0.0, std::min(0.1, t - lastTime));
+    lastTime = t;
+    const Angles measured = readAngles();
+    const Vec3 gpsXYZ = readGPS();
+    if (!finiteVec(gpsXYZ)) {
+      std::cerr &lt;&lt; &quot;ERROR: Invalid GPS XYZ. Stopping.\n&quot;;
+      return 1;
+    }
+    traveledSinceLog += norm(gpsXYZ - lastGPS);
+    lastGPS = gpsXYZ;
+    const double gpsFkError = norm(gpsXYZ - nozzleTipXYZ(measured));
+    if (!std::isfinite(gpsFkError) || gpsFkError &gt; 0.020) {
+      std::cerr &lt;&lt; &quot;ERROR: GPS and FK diverged by &gt;20 mm. Stopping.\n&quot;;
+      return 1;
+    }
+
+    if (mode == Mode::HOME) {
+      commanded = TARGETS[0];
+      sendAngles(edges[0].poses.front(), measured);
+      if (norm(gpsXYZ - commanded) &lt;= ARRIVAL_TOLERANCE) {
+        if (inToleranceSince &lt; 0.0) inToleranceSince = t;
+        if (t - inToleranceSince &gt;= CORNER_SETTLE_TIME &amp;&amp; t &gt;= 2.0) {
+          mode = Mode::TRACE;
+          robot.setLabel(1,&quot;Visualized foam deposition  /  nozzle GPS&quot;,0.025,0.08,0.035,0xffdc99,0,&quot;Arial&quot;);
+          edge = 0;
+          progress = 0.0;
+          inToleranceSince = -1.0;
+          std::cout &lt;&lt; &quot;At point 1; tracing segment 1 -&gt; 2.\n&quot;;
+        }
+      } else {
+        inToleranceSince = -1.0;
+      }
+    } else {
+      // Advance the target distance using real simulation dt and commanded m/s.
+      // If GPS is significantly behind the previous target, pause the clock.
+      if (!closeShot &amp;&amp; edge &gt;= 2) {
+        setShot(camera,1);
+        closeShot=true;
+      }
+      // A fixed vertical standoff maps the measured tip to the deposition footprint.
+      // Do not snap misaligned samples to the intended hatch.
+      const double spacing=0.0016;
+      if (used==0 || norm(gpsXYZ-lastStamp)&gt;=spacing) {
+        const Vec3 from=used ? lastStamp : gpsXYZ;
+        const int count=std::max(1,static_cast&lt;int&gt;(std::ceil(norm(gpsXYZ-from)/spacing)));
+        if (used+count&gt;stamps.size()) {
+          std::cerr&lt;&lt;&quot;Deposition sample capacity exceeded. Replay is incomplete.\n&quot;;
+          return 1;
+        }
+        for (int k=1;k&lt;=count;++k) {
+          Vec3 p=from+(gpsXYZ-from)*(double(k)/count);
+          double center[]={p.x,p.y,p.z-0.0024};
+          stamps[used++]-&gt;setSFVec3f(center);
+        }
+        lastStamp=gpsXYZ;
+      }
+      passPeak=std::max(passPeak,distanceToSegment(gpsXYZ,TARGETS[edge],TARGETS[(edge+1)%edgeCount]));
+      // GPS is sampled before sending the next command. Pair it with the previous command.
+      telemetry &lt;&lt; t &lt;&lt; &#x27;,&#x27; &lt;&lt; lap+1 &lt;&lt; &#x27;,&#x27; &lt;&lt; edge+1 &lt;&lt; &#x27;,&#x27; &lt;&lt; commanded.x &lt;&lt; &#x27;,&#x27; &lt;&lt; commanded.y &lt;&lt; &#x27;,&#x27; &lt;&lt; commanded.z &lt;&lt; &#x27;,&#x27;
+                &lt;&lt; gpsXYZ.x &lt;&lt; &#x27;,&#x27; &lt;&lt; gpsXYZ.y &lt;&lt; &#x27;,&#x27; &lt;&lt; gpsXYZ.z &lt;&lt; &#x27;,&#x27; &lt;&lt; 1000*norm(gpsXYZ-commanded) &lt;&lt; &#x27;,&#x27;
+                &lt;&lt; 1000*distanceToSegment(gpsXYZ,TARGETS[edge],TARGETS[(edge+1)%edgeCount]) &lt;&lt; &#x27;\n&#x27;;
+      const bool behind = norm(gpsXYZ - commanded) &gt; TRACKING_PAUSE_ERROR;
+      if (!behind)
+        progress = std::min(edges[edge].length, progress + pathSpeed*dt);
+      else if (lagSince &lt; 0.0)
+        lagSince = t;
+      if (!behind) {
+        lagSince = -1.0;
+        warnedLag = false;
+      } else if (!warnedLag &amp;&amp; lagSince &gt;= 0.0 &amp;&amp; t - lagSince &gt; 3.0) {
+        std::cerr &lt;&lt; &quot;WARNING: GPS is &gt;5 mm behind commanded position for 3 s; &quot;
+                  &lt;&lt; &quot;holding path progress until robot catches up.\n&quot;;
+        warnedLag = true;
+      }
+
+      const double alpha = progress / edges[edge].length;
+      commanded = TARGETS[edge] +
+                  (TARGETS[(edge+1)%edgeCount] - TARGETS[edge])*alpha;
+      sendAngles(anglesAlong(edge, progress), measured);
+      maxCrossTrack = std::max(maxCrossTrack,
+          distanceToSegment(gpsXYZ, TARGETS[edge], TARGETS[(edge+1)%edgeCount]));
+
+      const Vec3 destination = TARGETS[(edge+1)%edgeCount];
+      if (progress &gt;= edges[edge].length - 1e-12 &amp;&amp;
+          norm(gpsXYZ - destination) &lt;= ARRIVAL_TOLERANCE) {
+        if (inToleranceSince &lt; 0.0) inToleranceSince = t;
+        if (edge != edgeCount - 1 || t - inToleranceSince &gt;= CORNER_SETTLE_TIME) {
+          std::cout &lt;&lt; &quot;Completed segment &quot; &lt;&lt; edge+1 &lt;&lt; &quot; -&gt; &quot;
+                    &lt;&lt; ((edge+1)%edgeCount)+1 &lt;&lt; &quot;; GPS endpoint error &quot;
+                    &lt;&lt; 1000.0*norm(gpsXYZ - destination)
+                    &lt;&lt; &quot; mm; maximum straight-line deviation &quot;
+                    &lt;&lt; 1000.0*maxCrossTrack &lt;&lt; &quot; mm\n&quot;;
+          edge = (edge + 1) % edgeCount;
+          if (edge == 0) {
+            telemetry.flush();
+            setShot(camera,2);
+            std::ostringstream result;
+            result&lt;&lt;std::fixed&lt;&lt;std::setprecision(2)&lt;&lt;&quot;Peak cross-track error: &quot;&lt;&lt;1000*passPeak&lt;&lt;&quot; mm  |  simulated GPS&quot;;
+            robot.setLabel(0,&quot;PASS COMPLETE  /  VISUALIZED FOAM&quot;,0.025,0.025,0.044,0xffffff,0,&quot;Arial&quot;);
+            robot.setLabel(1,result.str(),0.025,0.08,0.036,0xffdc99,0,&quot;Arial&quot;);
+            std::cout&lt;&lt;result.str()&lt;&lt;std::endl;
+            // Lift vertically, then swing away so the overhead inspection view is clear.
+            Angles raised;
+            const Vec3 lift=TARGETS[0]+Vec3{0,0,0.045};
+            const bool canLift=inverseKinematics(lift,measured,raised);
+            const double start=robot.getTime();
+            bool waitingForMovie=false;
+            while (robot.step(timeStep)!=-1) {
+              const double elapsed=robot.getTime()-start;
+              if (canLift) {
+                if (elapsed&gt;1.5) raised[0]=edges[0].poses.front()[0]-0.65;
+                sendAngles(raised,readAngles());
+              }
+              if (recording &amp;&amp; elapsed&gt;=4.5) {
+                robot.movieStopRecording();
+                recording=false;
+                waitingForMovie=true;
+              } else if (waitingForMovie &amp;&amp; (robot.movieIsReady() || robot.movieFailed())) {
+                if (robot.movieFailed()) std::cerr&lt;&lt;&quot;Movie export failed: &quot;&lt;&lt;moviePath&lt;&lt;std::endl;
+                else std::cout&lt;&lt;&quot;Movie saved: &quot;&lt;&lt;moviePath&lt;&lt;std::endl;
+                waitingForMovie=false;
+              }
+            }
+            return 0;
+          }
+          progress = 0.0;
+          commanded = TARGETS[edge];
+          inToleranceSince = -1.0;
+          lagSince = -1.0;
+          warnedLag = false;
+          maxCrossTrack = 0.0;
+          std::cout &lt;&lt; &quot;Starting segment &quot; &lt;&lt; edge+1
+                    &lt;&lt; &quot; -&gt; &quot; &lt;&lt; ((edge+1)%edgeCount)+1 &lt;&lt; &quot;\n&quot;;
+        }
+      } else {
+        inToleranceSince = -1.0;
+      }
+    }
+
+    if (t - lastLog &gt;= 1.0) {
+      const double elapsed = t - lastLog;
+      std::cout &lt;&lt; (mode == Mode::HOME ? &quot;HOMING&quot; : &quot;EDGE&quot;)
+                &lt;&lt; &quot; &quot; &lt;&lt; edge+1
+                &lt;&lt; &quot; | Target XYZ: &quot; &lt;&lt; commanded.x &lt;&lt; &quot;, &quot;
+                &lt;&lt; commanded.y &lt;&lt; &quot;, &quot; &lt;&lt; commanded.z
+                &lt;&lt; &quot; | GPS XYZ: &quot; &lt;&lt; gpsXYZ.x &lt;&lt; &quot;, &quot;
+                &lt;&lt; gpsXYZ.y &lt;&lt; &quot;, &quot; &lt;&lt; gpsXYZ.z
+                &lt;&lt; &quot; | Tracking error: &quot; &lt;&lt; 1000.0*norm(gpsXYZ-commanded) &lt;&lt; &quot; mm&quot;
+                &lt;&lt; &quot; | GPS path speed: &quot; &lt;&lt; 1000.0*traveledSinceLog/elapsed &lt;&lt; &quot; mm/s&quot;
+                &lt;&lt; &quot; | GPS-FK: &quot; &lt;&lt; 1000.0*gpsFkError &lt;&lt; &quot; mm\n&quot;;
+      lastLog = t;
+      traveledSinceLog = 0.0;
+    }
+  }
+  return 0;
+}
+</code></pre></details></section></main><footer><strong>Team Y.A.N.K.O.</strong><br>Matthew Bernardino, Carlos Cardoza, Adrien Lee, Camila Marchi, and Shane McBride</footer>
 <script>
 async function loadResources() {
  const response = await fetch('resources.json');
