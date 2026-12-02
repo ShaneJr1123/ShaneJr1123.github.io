@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<title>McBride Labs</title>
+<defs><linearGradient id="orange" x2=".7" y2="1"><stop stop-color="#ffae62"/><stop offset=".5" stop-color="#ff9347"/><stop offset="1" stop-color="#f28136"/></linearGradient></defs>
+<path fill="#192124" d="M0 0h64v48L48 64H0z"/>
+<path fill="url(#orange)" d="M3 3h58v44L47 61H3z"/>
+<path fill="none" stroke="#ffc08b" stroke-width="1.2" d="M6 46V6h39"/>
+<path fill="none" stroke="#cd6b32" stroke-width="1.2" d="M18 58h28l12-12V20"/>
+<path fill="#192124" d="M18 47V17h6l8 14 8-14h6v30h-6V28l-8 14-8-14v19z"/>
+</svg>
