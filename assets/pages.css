@@ -1,0 +1,38 @@
+.home{margin-left:auto;text-decoration:none;padding:.7rem;font-size:.96rem}
+.case,.member{padding-block:clamp(3rem,6vw,6rem)}
+.case-hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5%}
+.case-hero>*{min-width:0}
+.case h1,.member h1{font-size:clamp(3rem,5.8vw,5.5rem);line-height:1;letter-spacing:-.065em}
+.case p,.member p{font-size:1.09rem;max-width:70ch;color:var(--muted)}
+.case-hero p{max-width:43ch}
+.case-hero figure{border-radius:12px;background:var(--paper);border:1px solid var(--rule);padding:6%}
+.case-hero img{mix-blend-mode:multiply}
+figcaption{font-size:.95rem;margin-top:1.5rem;color:var(--muted)}
+.project-actions{display:flex;flex-wrap:wrap;align-items:center;gap:1.15rem;margin:1.6rem 0 .6rem}
+.project-actions a,.video-link{font-size:.94rem;font-weight:700;display:inline-flex;min-height:44px;align-items:center}
+.case section,.member section,.member article{margin-top:3rem;border-top:1px solid var(--rule);padding-top:2.6rem}
+.case h2,.member h2{font-size:clamp(2rem,3.4vw,3rem);margin-bottom:1.25rem}
+.case h3,.member h3{margin-bottom:1rem}
+.case .role{display:grid;grid-template-columns:30% 1fr;gap:4%}
+.case video{display:block;width:100%;height:auto;max-height:72vh;background:var(--ink);border-radius:10px;margin-block:1.25rem .75rem}
+.case #arm-timelapse video,.case video[poster*="timelapse"]{max-width:470px}
+.case dl{margin-top:1rem}
+.case details{margin:1rem 0;border-bottom:1px solid var(--rule);padding-bottom:1rem}
+.case summary{justify-content:space-between;overflow-wrap:anywhere}
+.case pre{overflow:auto;max-height:55vh;background:var(--ink);color:var(--paper);padding:1rem;font:14px/1.55 var(--mono);border-radius:10px}
+footer{padding-block:3rem}
+footer p{margin-top:1rem}
+.member{max-width:840px}
+.member button{background:var(--orange);font-weight:700;padding:.8rem 1rem;border-radius:8px;margin-top:1rem}
+.member #status{margin-top:1.5rem}
+.member article p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:860px){
+  .case-hero,.case .role{grid-template-columns:1fr;gap:1.5rem}
+  .case .role{gap:0}
+  .case .kicker{font-size:.79rem}
+  .case h1{font-size:clamp(2.35rem,10vw,4rem)}
+  .case-hero figure{padding:1rem}
+  .case section{margin-top:2rem;padding-top:2rem}
+  .resume{margin-left:0}
+}
+@media(max-width:415px){.home{display:none}.resume{margin-left:auto}}

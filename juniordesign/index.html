@@ -1,18 +1,25 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#123e39"><title>Martian Habitat Constructor · Junior Design</title>
-<style>
-*{box-sizing:border-box}body{margin:0;font:17px/1.58 "Instrument Sans",Arial,sans-serif;color:#19352e;background:#f4f2e9}header,main,footer{width:min(1040px,90%);margin:auto}header{display:flex;justify-content:space-between;gap:1rem;padding:1.2rem 0;border-bottom:1px solid #a6b5a8;font-size:.88rem}a{color:inherit;text-underline-offset:.22em}h1,h2,p,figure{margin:0}h1{font:600 clamp(3rem,6.5vw,6rem)/.98 Georgia,serif;letter-spacing:-.055em;max-width:12ch}h2{font:500 2rem/1.1 Georgia,serif}main{padding:3rem 0}.intro{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:2rem}.intro p{margin:1.25rem 0}.kicker,dt,figcaption{font-size:.83rem}.kicker{font-weight:bold;letter-spacing:.09em;text-transform:uppercase;margin-bottom:1rem}figure{background:white;border:1px solid #bec8bc;padding:1rem}img,video{display:block;width:100%;height:auto}figcaption{padding:.7rem .4rem 0;color:#486154}.button{display:inline-block;background:#123e39;color:#fff;padding:.7rem 1.1rem;border-radius:4px;text-decoration:none;font-weight:bold}section{margin-top:2.8rem;padding-top:1.6rem;border-top:1px solid #a6b5a8}dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1.4rem}dt{font-weight:bold}dd{margin:.4rem 0}footer{padding:1.5rem 0 3rem;border-top:1px solid #a6b5a8;font-size:.9rem}.media{margin:1.25rem 0}a:focus-visible{outline:3px solid #ba5528;outline-offset:4px}@media(max-width:760px){.intro,dl{grid-template-columns:1fr}main{padding:2rem 0}section{margin-top:2rem}}
-details{margin:.8rem 0;border-bottom:1px solid #bec8bc;padding-bottom:.7rem}summary{cursor:pointer;font-weight:bold}pre{overflow:auto;max-height:55vh;background:#162823;color:#f2f4e9;padding:1rem;font:14px/1.55 monospace}video{background:#172225}
-.project-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.project-actions a,.video-link,header a{display:inline-flex;align-items:center;min-height:44px}header{align-items:center}.video-link{font-size:.9rem}
-@media(max-width:760px){.intro>*{min-width:0}header{padding:.45rem 0}header span{display:none}.project-actions{gap:6px 14px}.intro figure{padding:.55rem}summary{padding:10px 0;min-height:44px}section{scroll-margin-top:12px}}
-.prototype-intro{margin-top:1rem;max-width:70ch}.prototype-caption{font-size:.95rem;color:#486154;max-width:78ch}#physical-prototyping{scroll-margin-top:1.5rem}
-</style><link rel="icon" href="/favicon.ico?v=m1" sizes="16x16 32x32 48x48"><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=m1" sizes="any"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=m1"></head><body>
-<header><a href="/">McBride Labs</a><span>Loyola University Maryland</span><a href="/Shane-McBride-Jr-Resume.pdf">Résumé ↗</a></header><main>
-<div class="intro"><div><div class="kicker">EG 397 · Team Y.A.N.K.O.</div><h1>Martian Habitat Constructor</h1><p>A rover-mounted arm designed to aim a nozzle and apply expanding foam while the operator stays clear of the work area.</p><div class="project-actions"><a class="button" href="#test-montage">Watch simulation demo ↓</a><a href="#physical-prototyping">Watch physical prototype</a><a href="EG397_Team3_Design_Report.pdf">Design report (PDF)</a></div><p><small>Working draft · Fall 2026</small></p></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fafaf8"><title>Martian Habitat Constructor · Junior Design</title>
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/pages.css">
+</head><body>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>McBride Labs</a>
+    <a class="home" href="/#projects">Projects</a>
+    <a class="button dark resume" href="/Shane-McBride-Jr-Resume.pdf">Résumé</a>
+  </div>
+</header>
+<main class="wrap case">
+<div class="case-hero"><div><div class="kicker">EG 397 · Team Y.A.N.K.O.</div><h1>Martian Habitat Constructor<span>.</span></h1><p>A rover-mounted arm designed to aim a nozzle and apply expanding foam while the operator stays clear of the work area.</p><div class="project-actions"><a class="button primary" href="#test-montage">Simulation demo</a><a href="#physical-prototyping">Bench demo</a><a href="EG397_Team3_Design_Report.pdf">Design report (PDF)</a></div><p><small>Junior Design · Fall 2026</small></p></div>
 <figure><img src="arm.webp" width="1270" height="582" alt="CAD model of the arm extended from its rotating base, with the foam canister and nozzle mounted at the wrist."><figcaption>Team CAD model showing the rotating base and wrist-mounted dispenser.</figcaption></figure></div>
-<section id="test-montage"><h2>Simulation tests</h2><video class="media" controls playsinline preload="metadata" poster="repair-preview.webp" aria-label="Square-path baseline, raised seam tracking, and hatch repair"><source src="Martian-Habitat-Test-Montage.mp4" type="video/mp4"></video><a class="video-link" href="Martian-Habitat-Test-Montage.mp4">Open video in player ↗</a><p>The final hatch pass recorded a peak cross-track error of <strong>4.34 mm</strong> using simulated nozzle GPS. The cream bead shows visualized deposition.</p></section>
+<section class="role"><h2>My role</h2>
+    <p>I worked on the electrical design for the quarter-scale rover. I estimated the loads on the shared supply and worked through the wiring and motor connections. To check that budget on the hardware, we still need to measure the current at startup and under load.</p></section>
+<section id="test-montage"><h2>Simulation tests</h2><video class="media" controls playsinline preload="metadata" poster="repair-preview.webp" aria-label="Square-path baseline, raised seam tracking, and hatch repair"><source src="Martian-Habitat-Test-Montage.mp4" type="video/mp4"></video><a class="video-link" href="Martian-Habitat-Test-Montage.mp4">Open video in player</a><p>The final hatch pass recorded a peak cross-track error of <strong>4.34 mm</strong> using simulated nozzle GPS. The cream bead shows visualized deposition.</p></section>
 <section id="physical-prototyping" aria-labelledby="physical-prototyping-heading">
-  <h2 id="physical-prototyping-heading">Physical Prototyping</h2>
+  <h2 id="physical-prototyping-heading">Physical prototyping</h2>
   <p class="prototype-intro">The rover-mounted arm moves from simulation to an assembled bench prototype, with 3D-printed links, four DS5160 servos, an Arduino Mega 2560, and a PCA9685 servo driver.</p>
   <video class="media" controls playsinline preload="metadata" width="1280" height="720" poster="physical-prototyping-poster.webp" aria-label="Physical prototype showcase with assisted programmed arm motion" aria-describedby="prototype-caption">
     <source src="Physical-Prototyping-Showcase.mp4" type="video/mp4">
@@ -1732,7 +1739,7 @@ int main() {
   }
   return 0;
 }
-</code></pre></details></section></main><footer><strong>Team Y.A.N.K.O.</strong><br>Matthew Bernardino, Carlos Cardoza, Adrien Lee, Camila Marchi, and Shane McBride</footer>
+</code></pre></details></section></main><footer><div class="wrap"><strong>Team Y.A.N.K.O.</strong><br>Matthew Bernardino, Carlos Cardoza, Adrien Lee, Camila Marchi, and Shane McBride<p><a href="/#projects">All projects</a></p></div></footer>
 <script>
 async function loadResources() {
  const response = await fetch('resources.json');
